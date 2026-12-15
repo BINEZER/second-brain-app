@@ -3880,7 +3880,7 @@ function renderReportsView(){
   return `<div class="view">
     <div class="view-head">
       <div><div class="view-title">Reports</div><div class="view-sub">Progress by life area, project, and habit — plus a full completed-tasks timeline.</div></div>
-      <button class="btn" data-action="export-report">⇩ Export ${tab==='projects'?'portfolio':tab==='portfolio'?'the tree':tab==='wins'?'your wins':tab==='areas'?'life areas':tab==='habits'?'habits':tab==='compare'?'comparison':'completed work'}</button>
+      <button class="btn" data-action="export-report">⇩ Export ${tab==='projects'?'portfolio':tab==='portfolio'?'the tree':tab==='wins'?'your wins':tab==='areas'?'life areas':tab==='habits'?'habits':tab==='compare'?'comparison':tab==='time'?'time report':'completed work'}</button>
     </div>
     ${reportScopeControl()}
     <div class="chip-row">
