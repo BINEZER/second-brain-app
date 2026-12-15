@@ -1,0 +1,175 @@
+# Unified Second Brain Platform — Architecture Plan
+
+**Status:** Discovery / architecture baseline  
+**Target repository:** `BINEZER/second-brain-app`  
+**Source business application:** `BINEZER/Intel`  
+**Working branch:** `feat/unified-second-brain-platform`
+
+## 1. Product direction
+
+Unify the personal Second Brain and Intel project-management capabilities into one platform with:
+
+- One shared project, programme, portfolio, task, milestone and progress engine.
+- Personal workspaces for life domains, personal goals, habits, routines, reviews and individual commitments.
+- Organization workspaces for company portfolios, projects, teams, assignments, permissions and reporting.
+- Optional business modules for contracts, clients, finance, procurement, service operations and industry-specific workflows.
+- A single user experience with context-appropriate navigation and dashboards.
+
+Second Brain is the destination platform. Intel is the source of organizational project-management and business-domain capabilities. IntelMotion is the first organization/workspace, not the platform's permanent product definition.
+
+## 2. Repository baseline observed
+
+### Second Brain (`BINEZER/second-brain-app`)
+
+- The application is currently a large single-page HTML/JavaScript application at `second-brain-website/index.html`.
+- Its application state is rooted in `defaultRoot()`, with `state.items`, settings, life areas, habits, recurring items, reviews, and gamification.
+- Project/programme/portfolio hierarchy and roll-up calculations already exist in the personal application.
+- Cloud persistence currently writes the entire application state to `snapshots/primary`; local storage is also used.
+- The current Firestore rules allow unrestricted read/write access to `snapshots/{docId}`. This is not suitable for organization or multi-user data and must be replaced before organizational data is introduced.
+- The current package is primarily a static app and Node-based test suite, rather than a modular React application.
+
+### Intel (`BINEZER/Intel`)
+
+- React 19, TypeScript, Vite and Firebase.
+- Structured Firestore collections and typed domain models.
+- Firebase Authentication with custom role claims and role-aware UI.
+- Firestore rules enforce access and financial invariants.
+- Project records have client/contract links, site information, parent-project support, and project-specific phase subcollections.
+- Project progress is derived from weighted phases/checkpoints, not manually entered.
+- Contains business capabilities including contracts, clients, invoices, receipts, disbursements, VAT/WHT, multi-currency, Ethiopian calendar projections, KPIs, risk/priority, reporting and Kanban boards.
+- Ethiopian tax, currency and calendar assumptions must become configurable regional/business modules rather than global defaults.
+
+## 3. Core architectural decision
+
+Do not merge by copying screens or by continuing to store all organization records inside the Second Brain snapshot.
+
+Create a shared domain model with explicit workspace ownership and a structured persistence layer. Migrate the existing Second Brain state gradually, preserving its current behavior while the new model is introduced.
+
+Conceptual hierarchy:
+
+```
+Platform
+├── User identity and memberships
+├── Personal workspace(s)
+│   ├── Life domains and responsibilities
+│   ├── Goals and personal projects
+│   ├── Habits, routines and recurring actions
+│   └── Reviews and personal planning
+└── Organization workspace(s)
+    ├── Members, roles and permissions
+    ├── Portfolios and programmes
+    ├── Projects, phases, milestones and tasks
+    ├── Teams and assignments
+    └── Optional business modules
+        ├── Clients and contracts
+        ├── Finance and tax
+        ├── Procurement and inventory
+        └── Service / operational workflows
+```
+
+Every project/task record must have a clear owner and workspace context. Personal and organizational records may appear together in a user's personal planning views, but the underlying source record remains in its owning workspace.
+
+## 4. Shared project model
+
+The unified project engine should support:
+
+- Personal and organization-owned projects.
+- Project, programme and portfolio hierarchy.
+- Configurable project templates, phases, checkpoints and progress weights.
+- Milestones, tasks, dependencies, deadlines, owners and collaborators.
+- Derived progress and health calculations, with transparent explanations.
+- Custom fields and optional modules without making the core model industry-specific.
+- Archived/completed states and full audit history.
+- Cross-workspace personal views that show only records the user is authorized to access.
+
+Intel's elevator phase template must become one project template, not the universal project lifecycle. Second Brain's existing weighted child roll-ups and project hierarchy must be preserved or deliberately reconciled with Intel's phase-level roll-ups.
+
+## 5. Identity, tenancy and security
+
+This is a prerequisite, not a later enhancement.
+
+- Establish Firebase Authentication as the shared identity layer, subject to a migration plan for current Second Brain users/devices.
+- Introduce workspace membership and organization-scoped roles/capabilities.
+- Enforce workspace isolation in Firestore Security Rules; UI route guards are not security.
+- Keep personal workspace data private to its owner unless explicitly shared.
+- Keep organization data accessible only to active authorized members.
+- Replace the open `snapshots/{docId}` rules before moving any sensitive or company data into the unified data model.
+- Preserve audit fields and append-only audit events for important business records.
+- Test cross-tenant reads/writes, privilege escalation, and personal-data isolation in emulator-based rules tests.
+
+Do not reuse Intel's current global role model unchanged: organization membership and capabilities must be scoped to the relevant organization.
+
+## 6. Data ownership and migration
+
+- Second Brain remains the source of truth for existing personal records until each domain is migrated and verified.
+- Intel remains the source of truth for existing business records until each business domain is migrated and verified.
+- Do not dual-write the same record to both schemas.
+- Build repeatable, idempotent migration scripts with dry-run, validation, counts, error reports and rollback/backup.
+- Preserve IDs and timestamps where possible.
+- Keep historical financial documents immutable and preserve their currency/rate/tax snapshots.
+- Reconcile progress calculations explicitly before importing projects; do not silently equate two different progress definitions.
+- Keep the legacy apps available during migration until acceptance tests pass.
+
+## 7. Recommended delivery sequence
+
+### Phase 0 — Discovery and safety
+- Inventory Second Brain data shapes, UI flows, persistence, sync logic and tests.
+- Inventory Intel collections, services, security rules, workflows and tests.
+- Map overlapping concepts and identify fields that cannot be safely unified without transformation.
+- Capture baseline tests and current production data/backup procedures.
+
+### Phase 1 — Platform foundation
+- Introduce modular application structure and shared design/navigation shell.
+- Add Firebase Authentication and workspace/membership model.
+- Replace open Firestore rules with tested owner- and organization-scoped rules.
+- Add audit, migration versioning and structured repositories.
+- Keep existing Second Brain features functioning during the transition.
+
+### Phase 2 — Unified project engine
+- Implement workspace-aware portfolios, programmes, projects, tasks and milestones.
+- Support configurable phases/checkpoints and derived progress.
+- Reconcile Second Brain hierarchy roll-ups with Intel phase roll-ups.
+- Add personal and organization project views over the same domain model.
+
+### Phase 3 — Personal Second Brain migration
+- Migrate life domains, goals, habits, routines, recurring tasks, reviews and existing projects.
+- Preserve Now/Today, capture/inbox, daily/weekly planning, and existing personal workflows.
+- Validate data counts and user-visible behavior against the legacy app.
+
+### Phase 4 — Intel business capabilities
+- Migrate IntelMotion clients, contracts, project records, phases, assignments, financial documents, KPIs and reports.
+- Keep Ethiopian calendar, tax and currency behavior as configurable modules.
+- Add organization administration, invitations and role/capability management.
+
+### Phase 5 — Consolidation
+- Remove duplicate project/task implementations only after parity and migration acceptance.
+- Add unified search, notifications, cross-workspace planning and AI assistance with permission-aware context.
+- Retire legacy storage only after verified backups and sign-off.
+
+## 8. Non-negotiable acceptance criteria
+
+- Personal Second Brain workflows continue to work.
+- An organization cannot read or modify another organization's records.
+- Organization members cannot access private personal data without explicit sharing.
+- Project progress is explainable and consistently derived.
+- A personal dashboard can show authorized work commitments without creating duplicate project records.
+- Finance and tax calculations remain exact and auditable.
+- Existing data can be migrated repeatedly without duplication or loss.
+- Automated unit, integration, UI and Firestore rules tests pass before deployment.
+
+## 9. Decisions still to confirm during implementation design
+
+- Whether the unified application remains a static/PWA-first frontend or adopts Intel's React/TypeScript/Vite foundation. This should be decided after a migration-cost and maintainability comparison, not assumed.
+- Whether all users must authenticate immediately or a staged personal-account migration is needed.
+- Which Intel modules are included in the first organizational release versus later optional modules.
+- Whether organization members can also use personal workspaces under the same identity (recommended: yes, with strict data separation).
+
+## 10. Immediate next engineering task
+
+Complete a file-by-file architecture and data-model audit of both repositories, then produce:
+1. a canonical entity/field mapping;
+2. a target Firestore collection and security-rule design;
+3. a migration and rollback plan;
+4. a prioritized implementation backlog.
+
+No production data migration or destructive change should happen before those artifacts and the security model are reviewed.
