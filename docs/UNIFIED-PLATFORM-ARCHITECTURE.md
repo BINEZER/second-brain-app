@@ -86,6 +86,8 @@ The unified project engine should support:
 - Short, workspace-prefixed project identifiers in the format `{CODE}-{YY}-{NNN}` (e.g. `P-26-001`, `I-26-001`, `IM-26-001`). Personal uses `P`; each organization uses a unique one- or two-letter uppercase code. The annual sequence is scoped to workspace and year, allocated atomically, stable once issued, and editable only with uniqueness validation and audit history. See `docs/PROJECT-EXPERIENCE-AND-IDENTIFIER-SPEC.md` for the detailed behavior.
 - Archived/completed states and full audit history.
 - Cross-workspace personal views that show only records the user is authorized to access.
+- A simplified Second Brain landing dashboard: fold useful Now/Today focus information into the dashboard, remove the standalone Now/Today destination and the unused Prioritize destination, and avoid duplicated metric tiles, overlapping sections and review prompts on the landing page. Keep priority metadata in normal task/project contexts.
+- Actual time tracking and reporting by task and project. Distinguish recorded work duration from elapsed schedule time and estimated effort. Support timer and manual entries, date-range filtering, project-to-task breakdowns, and derived project totals without double counting. See `docs/DASHBOARD-NAVIGATION-AND-TIME-REPORTING-SPEC.md`.
 
 Intel's elevator phase template must become one project template, not the universal project lifecycle. Second Brain's existing weighted child roll-ups and project hierarchy must be preserved or deliberately reconciled with Intel's phase-level roll-ups.
 
