@@ -4469,9 +4469,11 @@ function timeReportData(){
 }
 function renderReportsTimeView(){
   const d=timeReportData(),fmt=fmtTrackedTime;
+  const taskOptions=items().filter(it=>it.type==='task').sort((a,b)=>String(a.title||'').localeCompare(String(b.title||'')));
   const ranges=[['7d','7 days'],['30d','30 days'],['90d','90 days'],['all','All time']];
   return '<div class="view-sub" style="margin-bottom:12px">Recorded Focus Timer work only. Breaks and unrecorded time are excluded.</div>'+
     '<div class="chip-row">'+ranges.map(([key,label])=>'<button class="chip '+(d.range===key?'on':'')+'" data-action="time-range" data-range="'+key+'">'+label+'</button>').join('')+'</div>'+
+    '<section class="card" style="margin-top:12px"><div class="pipeline-title" style="margin-bottom:10px">Add a manual time entry</div><div class="view-sub" style="margin-bottom:10px">Record work completed outside the Focus Timer.</div><div class="field"><label for="manual-time-task">Task</label><select id="manual-time-task"><option value="">Choose a task…</option>'+taskOptions.map(t=>'<option value="'+t.id+'">'+esc(t.title)+'</option>').join('')+'</select></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px"><div class="field"><label for="manual-time-date">Date</label><input id="manual-time-date" type="date" value="'+todayISO()+'"/></div><div class="field"><label for="manual-time-hours">Hours</label><input id="manual-time-hours" type="number" min="0" max="24" step="1" value="0"/></div><div class="field"><label for="manual-time-minutes">Minutes</label><input id="manual-time-minutes" type="number" min="0" max="59" step="1" value="30"/></div></div><div class="field"><label for="manual-time-note">Note (optional)</label><input id="manual-time-note" type="text" maxlength="240" placeholder="What did you work on?"/></div><button class="btn btn-primary" data-action="manual-time-add">＋ Add time</button></section>'+
     '<div class="rollup-grid"><div class="rollup-tile"><div class="v">'+fmt(d.total)+'</div><div class="k">Total tracked</div><div class="drill">'+d.rows.length+' recorded sessions</div></div><div class="rollup-tile"><div class="v">'+d.groups.length+'</div><div class="k">Projects / task groups</div><div class="drill">'+(d.range==='all'?'All recorded time':'From '+d.from)+'</div></div></div>'+
     (d.groups.length?d.groups.map(g=>'<section class="card" style="margin-top:12px"><div class="pipeline-head"><div class="pipeline-title">'+(g.project?'<button class="clickable-title" data-action="open-project-report" data-id="'+g.project.id+'">'+esc(g.project.title)+'</button>':'Standalone tasks')+'</div><strong>'+fmt(g.seconds)+'</strong></div>'+
       Array.from(g.tasks.values()).sort((a,b)=>b.seconds-a.seconds).map(t=>'<div class="pipeline-row"><div class="item-main"><button class="clickable-title" data-action="open-item" data-id="'+t.task.id+'">'+esc(t.task.title)+'</button><div class="item-meta">'+(t.task.timeSessions||[]).filter(x=>x&&x.kind!=='break'&&String(x.date||'').slice(0,10)>=d.from&&String(x.date||'').slice(0,10)<=d.today).length+' sessions</div></div><strong>'+fmt(t.seconds)+'</strong></div>').join('')+'</section>').join(''):'<div class="empty" style="margin-top:14px">No recorded focus sessions in this period.</div>');
@@ -6641,6 +6643,20 @@ function handleAction(action, el){
     }
     case 'reports-tab': ui.reportsTab = el.getAttribute('data-tab'); render(); break;
     case 'time-range': ui.timeReportRange=el.getAttribute('data-range')||'30d'; render(); break;
+    case 'manual-time-add': {
+      const taskId=qs('#manual-time-task')?.value||'', task=byId(taskId);
+      const date=qs('#manual-time-date')?.value||todayISO();
+      const hours=Math.max(0,Math.min(24,Number(qs('#manual-time-hours')?.value)||0));
+      const minutes=Math.max(0,Math.min(59,Number(qs('#manual-time-minutes')?.value)||0));
+      const seconds=Math.round(hours*3600+minutes*60);
+      const note=(qs('#manual-time-note')?.value||'').trim().slice(0,240);
+      if(!task||task.type!=='task'){pushToast('Choose a task first');break;}
+      if(!seconds){pushToast('Enter a duration greater than zero');break;}
+      if(!Array.isArray(task.timeSessions))task.timeSessions=[];
+      task.timeSessions.push({id:uid(),date:date+'T12:00:00.000Z',seconds,kind:'focus',source:'manual',note,completed:true});
+      task.timeSpentSeconds=taskTrackedSeconds(task)+seconds;
+      persist();render();pushToast('Time entry added');break;
+    }
     case 'report-project-scope': ui.reportProjectScope = el.getAttribute('data-scope')==='all'?'all':'active'; render(); break;
     case 'dashboard-project-scope': ui.dashboardProjectScope = el.getAttribute('data-scope')==='all'?'all':'active'; render(); break;
     case 'wins-range': ui.winsRange = el.getAttribute('data-range'); render(); break;
