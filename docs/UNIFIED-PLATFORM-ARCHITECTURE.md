@@ -1,6 +1,6 @@
 # Unified Second Brain Platform — Architecture Plan
 
-**Status:** Discovery / architecture baseline  
+**Status:** Discovery / architecture baseline — product experience decision confirmed  
 **Target repository:** `BINEZER/second-brain-app`  
 **Source business application:** `BINEZER/Intel`  
 **Working branch:** `feat/unified-second-brain-platform`
@@ -41,7 +41,9 @@ Second Brain is the destination platform. Intel is the source of organizational 
 
 ## 3. Core architectural decision
 
-Do not merge by copying screens or by continuing to store all organization records inside the Second Brain snapshot.
+**Confirmed product decision: preserve the Second Brain experience.** Second Brain remains the destination application, frontend experience and product identity. Do not replace it with Intel's React/ERP-style interface. Do not merge by copying screens or by continuing to store all organization records inside the Second Brain snapshot.
+
+The frontend implementation should preserve Second Brain's current visual language, navigation patterns, interaction style, personal dashboard, capture/inbox, Now/Today, reviews, habits and personal planning flows. Organizational capabilities should be introduced as a coherent work/business context inside that experience. Add specialized organization screens only where the workflow genuinely requires them; do not expose ERP complexity on the personal home screen. The experience decision is settled; the technical implementation method (incremental modernization versus selective framework migration) remains subject to audit, but any migration must reproduce and preserve the Second Brain experience.
 
 Create a shared domain model with explicit workspace ownership and a structured persistence layer. Migrate the existing Second Brain state gradually, preserving its current behavior while the new model is introduced.
 
@@ -159,14 +161,15 @@ Do not reuse Intel's current global role model unchanged: organization membershi
 
 ## 9. Decisions still to confirm during implementation design
 
-- Whether the unified application remains a static/PWA-first frontend or adopts Intel's React/TypeScript/Vite foundation. This should be decided after a migration-cost and maintainability comparison, not assumed.
+- **Settled:** Second Brain's user experience, visual identity and personal workflows remain the product foundation. Intel's interface is not the design target.
+- Whether to retain the current static/PWA-first implementation and modularize it incrementally, or selectively adopt React/TypeScript/Vite behind a Second Brain-faithful interface. Decide after a migration-cost and maintainability comparison; framework choice must not dictate the user experience.
 - Whether all users must authenticate immediately or a staged personal-account migration is needed.
 - Which Intel modules are included in the first organizational release versus later optional modules.
 - Whether organization members can also use personal workspaces under the same identity (recommended: yes, with strict data separation).
 
 ## 10. Immediate next engineering task
 
-Complete a file-by-file architecture and data-model audit of both repositories, then produce:
+Complete a file-by-file architecture and data-model audit of both repositories, with special attention to preserving Second Brain's current interaction and visual experience, then produce:
 1. a canonical entity/field mapping;
 2. a target Firestore collection and security-rule design;
 3. a migration and rollback plan;
