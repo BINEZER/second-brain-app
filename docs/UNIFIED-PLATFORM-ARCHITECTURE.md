@@ -1,6 +1,6 @@
 # Unified Second Brain Platform — Architecture Plan
 
-**Status:** Discovery / architecture baseline — product experience decision confirmed  
+**Status:** Discovery / architecture baseline — product and project-management decisions confirmed  
 **Target repository:** `BINEZER/second-brain-app`  
 **Source business application:** `BINEZER/Intel`  
 **Working branch:** `feat/unified-second-brain-platform`
@@ -43,7 +43,7 @@ Second Brain is the destination platform. Intel is the source of organizational 
 
 **Confirmed product decision: preserve the Second Brain experience.** Second Brain remains the destination application, frontend experience and product identity. Do not replace it with Intel's React/ERP-style interface. Do not merge by copying screens or by continuing to store all organization records inside the Second Brain snapshot.
 
-The frontend implementation should preserve Second Brain's current visual language, navigation patterns, interaction style, personal dashboard, capture/inbox, Now/Today, reviews, habits and personal planning flows. Organizational capabilities should be introduced as a coherent work/business context inside that experience. Add specialized organization screens only where the workflow genuinely requires them; do not expose ERP complexity on the personal home screen. The experience decision is settled; the technical implementation method (incremental modernization versus selective framework migration) remains subject to audit, but any migration must reproduce and preserve the Second Brain experience.
+The frontend implementation should preserve Second Brain's current visual language, navigation patterns, interaction style, personal dashboard, capture/inbox, Now/Today, reviews, habits and personal planning flows. The user particularly likes Intel's project dashboard and wants its stronger project register, overview, filtering and reporting patterns brought into Second Brain's Projects experience. This is a deliberate exception to copying the existing Projects UI unchanged: preserve the overall Second Brain product experience while upgrading Projects with Intel-inspired information density and operational clarity. Organizational capabilities should be introduced as a coherent work/business context inside that experience. Add specialized organization screens only where the workflow genuinely requires them; do not expose ERP complexity on the personal home screen. The experience decision is settled; the technical implementation method (incremental modernization versus selective framework migration) remains subject to audit, but any migration must reproduce and preserve the Second Brain experience.
 
 Create a shared domain model with explicit workspace ownership and a structured persistence layer. Migrate the existing Second Brain state gradually, preserving its current behavior while the new model is introduced.
 
@@ -76,11 +76,13 @@ Every project/task record must have a clear owner and workspace context. Persona
 The unified project engine should support:
 
 - Personal and organization-owned projects.
-- Project, programme and portfolio hierarchy.
-- Configurable project templates, phases, checkpoints and progress weights.
+- A simple workspace → projects → milestones/tasks structure as the default.
+- No mandatory portfolio → programme → project hierarchy in Second Brain. Personal projects should be independent and discoverable through categories, life domains and tags. Organization workspaces may optionally enable grouping or portfolios only where there is a genuine planning need; programmes and portfolio layers must not be imposed on personal project management.
+- Configurable project templates, phases, checkpoints and measurable progress methods.
 - Milestones, tasks, dependencies, deadlines, owners and collaborators.
-- Derived progress and health calculations, with transparent explanations.
-- Custom fields and optional modules without making the core model industry-specific.
+- Quantified, derived progress and health calculations, with transparent explanations. At project creation, users should define the measurement method and its target values / weights rather than typing an unsupported overall percentage. Supported methods should include weighted deliverables, milestone weights, weighted tasks, and quantity/KPI targets (baseline, target, current value and unit). Projects may combine methods through explicit weights. The setup flow must validate that weights reconcile (e.g. 100%) and show how progress is calculated. Do not assume every project can be measured with one universal method.
+- Tags, categories, life-domain association, custom fields and optional modules without making the core model industry-specific.
+- A searchable project index/register designed for large datasets: full-text search across title, description and project identifier, plus tag/category, owner, status, date, workspace and other relevant filters; sorting and saved views. Tags should be manageable and reusable, not unstructured one-off labels only.
 - Archived/completed states and full audit history.
 - Cross-workspace personal views that show only records the user is authorized to access.
 
@@ -128,9 +130,11 @@ Do not reuse Intel's current global role model unchanged: organization membershi
 - Keep existing Second Brain features functioning during the transition.
 
 ### Phase 2 — Unified project engine
-- Implement workspace-aware portfolios, programmes, projects, tasks and milestones.
-- Support configurable phases/checkpoints and derived progress.
-- Reconcile Second Brain hierarchy roll-ups with Intel phase roll-ups.
+- Implement workspace-aware projects, tasks and milestones, without requiring portfolio/programme parents.
+- Design an Intel-inspired project register and dashboard within the Second Brain experience.
+- Add project tags, categories, indexing, search, filters, sorting and saved views for large datasets.
+- Support configurable measurement plans (weighted deliverables, milestones, tasks and numeric targets) with transparent derived progress.
+- Reconcile Second Brain child-task roll-ups with Intel phase roll-ups; make the calculation method explicit per project.
 - Add personal and organization project views over the same domain model.
 
 ### Phase 3 — Personal Second Brain migration
@@ -163,6 +167,7 @@ Do not reuse Intel's current global role model unchanged: organization membershi
 
 - **Settled:** Second Brain's user experience, visual identity and personal workflows remain the product foundation. Intel's interface is not the design target.
 - Whether to retain the current static/PWA-first implementation and modularize it incrementally, or selectively adopt React/TypeScript/Vite behind a Second Brain-faithful interface. Decide after a migration-cost and maintainability comparison; framework choice must not dictate the user experience.
+- Whether organization workspaces need optional portfolios or grouping. These are not part of the default personal project model.
 - Whether all users must authenticate immediately or a staged personal-account migration is needed.
 - Which Intel modules are included in the first organizational release versus later optional modules.
 - Whether organization members can also use personal workspaces under the same identity (recommended: yes, with strict data separation).
@@ -173,6 +178,9 @@ Complete a file-by-file architecture and data-model audit of both repositories, 
 1. a canonical entity/field mapping;
 2. a target Firestore collection and security-rule design;
 3. a migration and rollback plan;
-4. a prioritized implementation backlog.
+4. a prioritized implementation backlog;
+5. project register/dashboard wireframes and interaction requirements;
+6. a project measurement-plan schema and progress calculation specification;
+7. tag taxonomy, indexing and search strategy.
 
 No production data migration or destructive change should happen before those artifacts and the security model are reviewed.
