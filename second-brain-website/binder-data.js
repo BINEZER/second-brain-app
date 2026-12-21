@@ -5,10 +5,10 @@ window.SB_LB=(function(){
   var areas=null,loaded=false;
   function cache(){try{localStorage.setItem(KEY,JSON.stringify(areas))}catch(e){}}
   function fromCache(){try{var t=localStorage.getItem(KEY);return t?JSON.parse(t):null}catch(e){return null}}
-  function push(){try{return db.collection('snapshots').doc('life-binder').set({data:{areas:areas},updatedAt:firebase.firestore.FieldValue.serverTimestamp()}).catch(function(){})}catch(e){return Promise.resolve()}}
+  function push(){try{return window.sbSnapshotRef('life-binder').set({data:{areas:areas},updatedAt:firebase.firestore.FieldValue.serverTimestamp()}).catch(function(){})}catch(e){return Promise.resolve()}}
   return {
     load:function(){
-      return db.collection('snapshots').doc('life-binder').get()
+      return window.sbSnapshotRef('life-binder').get()
       .then(function(snap){var d=snap.exists&&snap.data().data&&snap.data().data.areas;
         if(Array.isArray(d)&&d.length){areas=d;cache()}
         else{areas=fromCache()||JSON.parse(JSON.stringify(window.LB_SEED));cache();push()}
@@ -23,7 +23,7 @@ window.SB_LB=(function(){
        either of them being reopened. */
     watch:function(cb){
       try{
-        return db.collection('snapshots').doc('life-binder').onSnapshot(function(snap){
+        return window.sbSnapshotRef('life-binder').onSnapshot(function(snap){
           if(snap.metadata&&snap.metadata.hasPendingWrites)return;
           var d=snap.exists&&snap.data().data&&snap.data().data.areas;
           if(!Array.isArray(d)||!d.length)return;
@@ -35,7 +35,7 @@ window.SB_LB=(function(){
     clear:function(){
       areas=null; loaded=false;
       try{ localStorage.removeItem(KEY); }catch(e){}
-      return db.collection('snapshots').doc('life-binder').delete();
+      return window.sbSnapshotRef('life-binder').delete();
     }
   };
 })();
