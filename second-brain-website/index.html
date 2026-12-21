@@ -2576,7 +2576,7 @@ function renderLifeDashboard(){
   const actions=active.filter(it=>it.type==='task'||it.type==='milestone');
   const overdue=actions.filter(it=>it.dueDate&&it.dueDate<today).sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
   const upcoming=actions.filter(it=>it.dueDate&&it.dueDate>=today&&it.dueDate<=weekEnd).sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
-  const focus=focusList().filter(it=>it.status!=='done'&&it.status!=='archived').slice(0,3);
+  const focus=focusList().filter(entry=>!entry.done).slice(0,3);
   const attention=projects().filter(p=>p.status!=='done'&&p.status!=='archived'&&inactiveProjects.indexOf(p.id)===-1)
     .map(p=>({p,st:projectStats(p)})).filter(x=>x.st&&['overdue','behind','risk','stalled','noplan'].includes(x.st.health))
     .sort((a,b)=>HEALTH_ORDER.indexOf(a.st.health)-HEALTH_ORDER.indexOf(b.st.health)).slice(0,5);
@@ -2587,7 +2587,7 @@ function renderLifeDashboard(){
     '<div class="capture"><input id="dashboard-capture" aria-label="Quick capture" placeholder="Capture a task, idea or reminder…" autocomplete="off"/><button class="btn btn-primary" type="button" data-action="dashboard-capture">＋ Capture</button></div>'+
     '<div class="grid-two" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px">'+
     '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Today’s focus</div><span class="view-sub">Up to 3 items</span></div>'+
-    (focus.length?focus.map((it,i)=>'<div class="focus-card" style="margin:8px 0"><div class="focus-num">'+(i+1)+'</div><div class="item-main"><button class="clickable-title" data-action="open-item" data-id="'+esc(it.id)+'">'+esc(it.title)+'</button><div class="item-meta">'+esc(it.category||'Unfiled')+'</div></div></div>').join(''):'<div class="view-sub" style="padding:10px 0">Nothing selected for today. Pin a task from a project or task list.</div>')+'</section>'+
+    (focus.length?focus.map((entry,i)=>{const targetId=entry.kind==='task'&&entry.item?entry.item.id:entry.project&&entry.project.id;const action=entry.kind==='task'?'open-item':'open-project-report';return '<div class="focus-card" style="margin:8px 0"><div class="focus-num">'+(i+1)+'</div><div class="item-main"><button class="clickable-title" data-action="'+action+'" data-id="'+esc(targetId||'')+'">'+esc(entry.title)+'</button><div class="item-meta">'+esc(entry.category||'Unfiled')+'</div></div></div>';}).join(''):'<div class="view-sub" style="padding:10px 0">Nothing selected for today. Pin a task from a project or task list.</div>')+'</section>'+
     '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Due and overdue</div><span class="chip">'+(overdue.length+upcoming.length)+'</span></div>'+
     (overdue.length?'<div class="view-sub" style="color:var(--c-danger);font-weight:700;margin:8px 0 4px">Overdue · '+overdue.length+'</div>'+itemRows(overdue,''):'')+
     (upcoming.length?'<div class="view-sub" style="margin:10px 0 4px">Next 7 days · '+upcoming.length+'</div>'+itemRows(upcoming,''):'')+
@@ -4460,7 +4460,7 @@ function timeReportData(){
     if(!session||session.kind==='break'||!Number(session.seconds))return;
     const date=String(session.date||'').slice(0,10);
     if(!date||date<from||date>today)return;
-    rows.push({task,project:task.projectId?projectsById.get(task.projectId):null,date,seconds:Math.max(0,Number(session.seconds)||0),source:'Focus Timer'});
+    rows.push({task,project:task.projectId?projectsById.get(task.projectId):null,date,seconds:Math.max(0,Number(session.seconds)||0),source:session.source==='manual'?'Manual entry':'Focus Timer'});
   }));
   const total=rows.reduce((n,r)=>n+r.seconds,0);
   const byProject=new Map();
@@ -4471,7 +4471,7 @@ function renderReportsTimeView(){
   const d=timeReportData(),fmt=fmtTrackedTime;
   const taskOptions=items().filter(it=>it.type==='task').sort((a,b)=>String(a.title||'').localeCompare(String(b.title||'')));
   const ranges=[['7d','7 days'],['30d','30 days'],['90d','90 days'],['all','All time']];
-  return '<div class="view-sub" style="margin-bottom:12px">Recorded Focus Timer work only. Breaks and unrecorded time are excluded.</div>'+
+  return '<div class="view-sub" style="margin-bottom:12px">Recorded focus time from the Focus Timer and manual entries. Breaks and unrecorded time are excluded.</div>'+
     '<div class="chip-row">'+ranges.map(([key,label])=>'<button class="chip '+(d.range===key?'on':'')+'" data-action="time-range" data-range="'+key+'">'+label+'</button>').join('')+'</div>'+
     '<section class="card" style="margin-top:12px"><div class="pipeline-title" style="margin-bottom:10px">Add a manual time entry</div><div class="view-sub" style="margin-bottom:10px">Record work completed outside the Focus Timer.</div><div class="field"><label for="manual-time-task">Task</label><select id="manual-time-task"><option value="">Choose a task…</option>'+taskOptions.map(t=>'<option value="'+t.id+'">'+esc(t.title)+'</option>').join('')+'</select></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px"><div class="field"><label for="manual-time-date">Date</label><input id="manual-time-date" type="date" value="'+todayISO()+'"/></div><div class="field"><label for="manual-time-hours">Hours</label><input id="manual-time-hours" type="number" min="0" max="24" step="1" value="0"/></div><div class="field"><label for="manual-time-minutes">Minutes</label><input id="manual-time-minutes" type="number" min="0" max="59" step="1" value="30"/></div></div><div class="field"><label for="manual-time-note">Note (optional)</label><input id="manual-time-note" type="text" maxlength="240" placeholder="What did you work on?"/></div><button class="btn btn-primary" data-action="manual-time-add">＋ Add time</button></section>'+
     '<div class="rollup-grid"><div class="rollup-tile"><div class="v">'+fmt(d.total)+'</div><div class="k">Total tracked</div><div class="drill">'+d.rows.length+' recorded sessions</div></div><div class="rollup-tile"><div class="v">'+d.groups.length+'</div><div class="k">Projects / task groups</div><div class="drill">'+(d.range==='all'?'All recorded time':'From '+d.from)+'</div></div></div>'+
