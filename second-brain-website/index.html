@@ -2691,7 +2691,7 @@ function renderWeeklyReview(){
   return '<div class="view"><div class="view-head"><div><div class="view-title">Weekly Review</div><div class="view-sub">Review reality first, then decide what deserves your attention next.</div></div><button class="btn" data-action="nav" data-view="dashboard">← Dashboard</button></div>' +
     panel('1. What did I finish?','<div class="view-sub">'+done.length+' completed item'+(done.length===1?'':'s')+' in the last seven days.</div>'+(done.length?done.slice(0,8).map(it=>'<div class="pipeline-row"><div class="item-main">'+esc(it.title)+'<div class="item-meta">'+esc(it.category||'Unfiled')+'</div></div></div>').join(''):'<div class="view-sub" style="padding-top:8px">No completed items recorded in this window.</div>')) +
     panel('2. What is blocked or overdue?','<div class="view-sub">'+blocked.length+' blocked/waiting · '+overdue.length+' overdue actions.</div>'+(blocked.concat(overdue.filter(it=>!blocked.some(b=>b.id===it.id))).slice(0,10).map(it=>'<div class="pipeline-row"><div class="item-main">'+esc(it.title)+'<div class="item-meta">'+esc(it.category||'Unfiled')+(it.dueDate?' · due '+esc(it.dueDate):'')+'</div></div></div>').join('')||'<div class="view-sub" style="padding-top:8px">Nothing currently flagged.</div>')) +
-    panel('3. What deserves attention this week?','<div class="view-sub">Choose your one to three current priorities in Now. Keep the week realistic.</div><button class="btn btn-primary" data-action="nav" data-view="now">Choose current focus</button>') +
+    panel('3. What deserves attention this week?','<div class="view-sub">Choose the one to three items that deserve your attention in Today’s focus on the dashboard. Keep the week realistic.</div><button class="btn btn-primary" data-action="nav" data-view="dashboard">Review Today’s focus</button>') +
     panel('4. What can I pause, delegate, defer or drop?','<ul style="padding-left:20px"><li>Which active commitment no longer supports an important outcome?</li><li>What can someone else own?</li><li>What can safely wait until next week or next month?</li></ul>') +
     panel('5. Is my workload aligned with my priorities?','<div class="view-sub">Open commitments are counted by life area on the dashboard. This is a task-count proxy, not a measurement of effort or available capacity.</div><button class="btn" data-action="nav" data-view="dashboard">Review workload by area</button>') +
     panel('6. What is the next action for each active project?','<div class="view-sub">Review the next open milestone or task under each project. Projects with no clear next step should be clarified, paused or archived.</div>'+(activeProjects.length?activeProjects.slice(0,30).map(p=>{const next=(p.subtasks||[]).find(st=>!st.done);return '<div class="pipeline-row"><div class="item-main"><b>'+esc(p.title)+'</b><div class="item-meta">'+esc(next?next.title:'No open milestone recorded — define the next action')+'</div></div><button class="btn btn-sm" data-action="dashboard-open-item" data-id="'+esc(p.id)+'">Open</button></div>';}).join(''):'<div class="view-sub" style="padding-top:8px">No active projects.</div>')) +
@@ -7547,6 +7547,13 @@ function boot(){
   syncNow().then(settleArchived).then(migrateAreasIfNeeded).then(watchCloud).then(watchForeground);
 }
 boot();
+    </script>
+    <script>
+      // Installable app shell: local records remain available offline; cloud sync
+      // resumes automatically when a connection returns.
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+      }
     </script>
   </body>
 </html>
