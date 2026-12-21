@@ -6,20 +6,14 @@ service cloud.firestore {
         && request.auth.token.email_verified == true
         && request.auth.token.email == 'abenezerwale@gmail.com';
     }
-
-    // Legacy records are retained as read-only recovery copies. Only the
-    // verified owner can read them; no client can modify or delete them.
+    // Keep legacy snapshots as read-only recovery copies after migration.
     match /snapshots/{docId} {
       allow read: if isOwner();
       allow write: if false;
     }
-
-    // New application data is isolated by the authenticated Firebase UID.
     match /users/{userId}/snapshots/{docId} {
       allow read, write: if isOwner() && request.auth.uid == userId;
     }
-
-    // Explicit deny-by-default for every other document path.
     match /{document=**} {
       allow read, write: if false;
     }
