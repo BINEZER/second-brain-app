@@ -1,10 +1,27 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Open access, no auth — matches the app's current (Supabase) posture:
-    // anyone with the client config can read/write these 3 documents.
+    function isOwner() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'abenezerwale@gmail.com';
+    }
+
+    // Legacy records are retained as read-only recovery copies. Only the
+    // verified owner can read them; no client can modify or delete them.
     match /snapshots/{docId} {
-      allow read, write: if true;
+      allow read: if isOwner();
+      allow write: if false;
+    }
+
+    // New application data is isolated by the authenticated Firebase UID.
+    match /users/{userId}/snapshots/{docId} {
+      allow read, write: if isOwner() && request.auth.uid == userId;
+    }
+
+    // Explicit deny-by-default for every other document path.
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
