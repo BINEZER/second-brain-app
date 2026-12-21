@@ -7549,13 +7549,6 @@ function boot(){
 boot();
     </script>
     <script>
-      // Installable app shell: local records remain available offline; cloud sync
-      // resumes automatically when a connection returns.
-      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-        window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
-      }
-    </script>
-    <script>
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
         window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
       }
