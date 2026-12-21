@@ -27,7 +27,7 @@ const BASE = `http://localhost:${PORT}/`;
 const FIXTURE = require('fs').readFileSync(path.join(__dirname, 'fixtures', 'sample-import.json'), 'utf8');
 
 const PHONE = { width: 414, height: 896 };     // iPhone 11
-const VIEWS = ['now', 'inbox', 'projects', 'reports', 'habits', 'review', 'binder', 'followups', 'recurring', 'settings'];
+const VIEWS = ['dashboard', 'inbox', 'projects', 'reports', 'habits', 'review', 'binder', 'followups', 'recurring', 'settings'];
 
 let fails = 0;
 const ok = (n, c, x) => {
@@ -118,7 +118,7 @@ const go = (page, v) => page.evaluate(x => handleAction('nav', { getAttribute: (
   await page.waitForTimeout(600);
 
   console.log('\nNAV — on a phone the sidebar is a drawer, not a wall');
-  await go(page, 'now');
+  await go(page, 'dashboard');
   ok('the drawer starts closed', await page.locator('.sidebar.open').count() === 0);
   ok('  and is parked off screen', (await page.locator('.sidebar').boundingBox()).x < 0);
   ok('the menu button is there', await page.locator('.nav-btn').isVisible());
