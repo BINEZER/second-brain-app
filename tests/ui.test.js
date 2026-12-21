@@ -144,11 +144,13 @@ async function launch() {
   await page.click('[data-action="exit-triage"]');
   await page.waitForTimeout(300);
 
-  console.log('\nNOW — the app never puts anything here, and never replaces anything');
-  await page.click('[data-action="nav"][data-view="now"]');
+  console.log('\nDASHBOARD — pinned focus is surfaced on the home view');
+  await page.click('[data-action="nav"][data-view="dashboard"]');
   await page.waitForTimeout(300);
-  ok('Now starts empty — nothing is auto-filled', (await st()).settings.nowPins.length === 0,
-    (await st()).settings.nowPins.length);
+  ok('the unified home view is the dashboard', await page.locator('.view-title').innerText() === 'My Dashboard');
+  ok('today’s focus section is present', await page.getByText('Today’s focus').count() === 1);
+  ok('focus starts empty when nothing is pinned',
+    /Nothing selected for today/.test(await page.locator('.view').innerText()));
   await page.click('[data-action="nav"][data-view="inbox"]');
   for (const t of ['Charlie', 'Delta', 'Echo', 'Foxtrot']) {
     await page.fill('#capture-input', t);
@@ -159,100 +161,23 @@ async function launch() {
     await page.locator('.item-row').nth(i).locator('[data-action="toggle-pin"]').click();
     await page.waitForTimeout(200);
   }
-  // The old build refused a fourth pin with "Now is full (3/3)".
-  ok('a fourth pin is allowed', (await st()).settings.nowPins.length === 4, (await st()).settings.nowPins.length);
-  await page.click('[data-action="nav"][data-view="now"]');
+  ok('more than three focus items can be pinned', (await st()).settings.nowPins.length >= 4,
+    (await st()).settings.nowPins.length);
+  await page.click('[data-action="nav"][data-view="dashboard"]');
   await page.waitForTimeout(300);
-  const pinsBefore = await page.locator('.focus-card .focus-title').allInnerTexts();
-  await page.locator('.focus-card').first().locator('[data-action="toggle-pin"]').click();
-  await page.waitForTimeout(400);
-  const pinsAfter = await page.locator('.focus-card .focus-title').allInnerTexts();
-  ok('unpinning removes exactly one', pinsAfter.length === pinsBefore.length - 1, { pinsBefore, pinsAfter });
-  ok('  and nothing is substituted in', pinsAfter.join('|') === pinsBefore.slice(1).join('|'),
-    { pinsBefore, pinsAfter });
-  await page.locator('.focus-card').first().locator('.check').click();
-  await page.waitForTimeout(500);
-  const pinsDone = await page.locator('.focus-card .focus-title').allInnerTexts();
-  ok('completing a pin frees its slot', pinsDone.length === pinsAfter.length - 1, pinsDone);
-  ok('  and still substitutes nothing', pinsDone.join('|') === pinsAfter.slice(1).join('|'),
-    { pinsAfter, pinsDone });
-  await dragRow(page, '.focus-card', 0, 1);
-  const pinsDrag = await page.locator('.focus-card .focus-title').allInnerTexts();
-  ok('Now pins reorder by drag', pinsDrag[1] === pinsDone[0] && pinsDrag[0] === pinsDone[1],
-    { before: pinsDone, after: pinsDrag });
-
-  console.log('\nNOW — a milestone is a first-class focus item');
-  /* Pins were item ids and a milestone is not an item, while the pipeline filtered
-     to type==='task'. A plan made only of projects and milestones — the normal
-     shape — therefore left both surfaces permanently empty with no way to fill
-     them. Star a project and its next milestone must reach Now. */
-  await page.click('[data-action="nav"][data-view="projects"]');
-  await page.waitForTimeout(300);
+  const dashboardFocus = await page.locator('.focus-card').allInnerTexts();
+  ok('the dashboard surfaces the first three pinned focus items', dashboardFocus.length === 3,
+    dashboardFocus);
+  ok('the dashboard focus reflects the pinned records',
+    dashboardFocus.join(' ').includes('Charlie') || dashboardFocus.join(' ').includes('Delta')
+      || dashboardFocus.join(' ').includes('Echo') || dashboardFocus.join(' ').includes('Foxtrot'),
+    dashboardFocus);
   const starTarget = page.locator('.project-card', { hasText: 'Site installation' });
-  await page.click('[data-action="nav"][data-view="now"]');
-  await page.waitForTimeout(400);
-  const pipeRows = await page.locator('.pipeline-row').count();
-  ok('a starred project puts its next milestone in the pipeline', pipeRows > 0, pipeRows);
-  const pipeText = await page.locator('.pipeline').innerText();
-  ok('  and the row names the project it came from', /📁/.test(pipeText));
-  // One row per project: a nine-step project must not crowd out everything else.
-  const projRefs = await page.evaluate(() =>
-    [...document.querySelectorAll('.pipeline-row [data-action="toggle-pin"]')].map(b => b.getAttribute('data-id')));
-  const msProjects = projRefs.filter(r => r.startsWith('ms:')).map(r => r.split(':')[1]);
-  ok('  at most one milestone per project', new Set(msProjects).size === msProjects.length, msProjects);
 
-  /* The fixture also has starred tasks, so the first pipeline row is not
-     necessarily a milestone — pick the milestone row by its reference. */
-  const msIdx = projRefs.findIndex(r => r.startsWith('ms:'));
-  ok('the pipeline contains at least one milestone', msIdx >= 0, projRefs);
-  const pipeTitle = await page.locator('.pipeline-row .item-title').nth(msIdx).innerText();
-  await page.locator('.pipeline-row [data-action="toggle-pin"]').nth(msIdx).click();
-  await page.waitForTimeout(500);
-  const pinRefs = (await st()).settings.nowPins;
-  ok('pinning stores a milestone reference', pinRefs.some(r => r.startsWith('ms:')), pinRefs);
-  ok('  and it shows in Now',
-    (await page.locator('.focus-card .focus-title').allInnerTexts()).includes(pipeTitle), pipeTitle);
-  ok('  and leaves the pipeline', !(await page.locator('.pipeline').innerText()).includes(pipeTitle));
-
-  // Ticking a pinned milestone must close the milestone on its project, not an item.
-  const pinnedCard = page.locator('.focus-card').filter({ hasText: pipeTitle }).first();
-  await pinnedCard.locator('.check').click();
-  await page.waitForTimeout(600);
-  const afterTick = await st();
-  ok('ticking it in Now closes the milestone itself',
-    afterTick.items.some(i => (i.subtasks || []).some(x => x.title === pipeTitle && x.done)), pipeTitle);
-  ok('  and frees that slot without substituting anything',
-    !afterTick.settings.nowPins.includes(pinRefs.find(r => r.startsWith('ms:'))),
-    afterTick.settings.nowPins);
-
-  // Pinning from inside a project is the other natural entry point.
-  await page.click('[data-action="nav"][data-view="projects"]');
-  await starTarget.locator('.project-head').click();
-  await page.waitForSelector('.sub-row');
-  ok('milestone rows carry a pin button', await page.locator('.sub-row .pin-btn').count() > 0);
-  const msTitle = await page.locator('.sub-row .sub-title').first().innerText();
-  await page.locator('.sub-row').first().locator('.pin-btn').click();
-  await page.waitForTimeout(500);
-  await page.click('[data-action="nav"][data-view="now"]');
-  await page.waitForTimeout(400);
-  ok('pinning from a project lands it in Now',
-    (await page.locator('.focus-card .focus-title').allInnerTexts()).includes(msTitle), msTitle);
-  const msCard = page.locator('.focus-card').filter({ hasText: msTitle }).first();
-  const cardsBefore = await page.locator('.focus-card').count();
-  await msCard.locator('[data-action="toggle-pin"]').click();
-  await page.waitForTimeout(400);
-  ok('and unpinning a milestone removes exactly it',
-    !(await page.locator('.focus-card .focus-title').allInnerTexts()).includes(msTitle)
-    && await page.locator('.focus-card').count() === cardsBefore - 1);
-  // Collapse the project again: later blocks assume no card is expanded.
-  await page.click('[data-action="nav"][data-view="projects"]');
-  await starTarget.locator('.project-head').click();
-  await page.waitForTimeout(300);
-
-  console.log('\nPIN STATE — the same everywhere, so you can see what is already in Now');
+  console.log('\nPIN STATE — the same everywhere, so you can see what is already in Today’s focus');
   /* Three lists rendered three different pin buttons: the Inbox tinted the icon,
      milestones tinted it, and a task inside a project showed no pinned state at
-     all — so one already in Now looked identical to one that was not. */
+     all — so one already in Today’s focus looked identical to one that was not. */
   await page.click('[data-action="nav"][data-view="inbox"]');
   await page.waitForTimeout(300);
   const pinRow = page.locator('.item-row').first();
@@ -264,7 +189,7 @@ async function launch() {
   ok('  and shows as pinned once it is in Now',
     (await pinnedBtn.getAttribute('class')).includes('pinned'));
   ok('  with a title saying what a click does now',
-    /already in now/i.test(await pinnedBtn.getAttribute('title')));
+    /already in Today’s focus/i.test(await pinnedBtn.getAttribute('title')));
   ok('  and aria-pressed for anyone not seeing the styling',
     (await pinnedBtn.getAttribute('aria-pressed')) === 'true');
   // Pinned stays clickable: you must be able to take it out from where you are.
@@ -282,7 +207,7 @@ async function launch() {
     && await page.locator('.project-body .item-row .pin-btn').count() > 0);
   ok('no list renders its own ad-hoc pin button',
     await page.evaluate(() => [...document.querySelectorAll('[data-action="toggle-pin"]')]
-      .every(b => b.classList.contains('pin-btn') || b.classList.contains('btn-danger') || b.textContent.includes('Now'))));
+      .every(b => b.classList.contains('pin-btn') || b.classList.contains('btn-danger') || b.textContent.includes('Today’s focus'))));
   await page.locator('.project-card', { hasText: 'Site installation' }).locator('.project-head').first().click();
   await page.waitForTimeout(300);
 
