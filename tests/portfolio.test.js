@@ -329,6 +329,7 @@ const go = (page, v) => page.evaluate(x => handleAction('nav', { getAttribute: (
 
   console.log('\nDASHBOARD FOCUS — selected agile backlog work appears on the home view');
   const storyTitle = await page.evaluate(x => {
+    nowPins().length = 0;
     const p = byId(x), story = p && p.backlog.find(b => b.status !== 'done');
     if (!p || !story) return null;
     nowPins().push(storyRef(p.id, story.id));
