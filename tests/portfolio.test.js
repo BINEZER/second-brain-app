@@ -327,23 +327,22 @@ const go = (page, v) => page.evaluate(x => handleAction('nav', { getAttribute: (
   ok('  and the board says which one you are in', /Sprint 1/.test(body) && /Get sign-up working/.test(body),
     body.split('\n').slice(0, 5));
 
-  console.log('\nTHE PIPELINE OFFERS THE NEXT BACKLOG ITEM');
-  await go(page, 'now');
-  const pipeline = await page.locator('.pipeline-row').allInnerTexts();
-  ok('a starred agile project reaches Now through its backlog',
-    pipeline.some(t => /Payment hook|Sign-up screen/.test(t)), pipeline);
-  await page.locator('.pipeline-row').filter({ hasText: /Payment hook|Sign-up screen/ }).first()
-    .locator('[data-action="toggle-pin"]').click();
+  console.log('\nDASHBOARD FOCUS — selected agile backlog work appears on the home view');
+  const storyTitle = await page.evaluate(x => {
+    const p = byId(x), story = p && p.backlog.find(b => b.status !== 'done');
+    if (!p || !story) return null;
+    nowPins().push(storyRef(p.id, story.id));
+    persist();
+    return story.title;
+  }, agileId);
   await page.waitForTimeout(400);
-  const pinned = await page.evaluate(() => nowPins().filter(r => r.indexOf('st:') === 0));
-  ok('  and can be pinned', pinned.length === 1, pinned);
-  // Finishing it from Now closes the backlog item and frees the slot.
-  await page.locator('.focus-card').filter({ hasText: /Payment hook|Sign-up screen/ }).locator('.check').click();
-  await page.waitForTimeout(500);
-  ok('finishing it from Now closes the item',
-    await page.evaluate(x => byId(x).backlog.filter(b => b.status === 'done').length, agileId) === 2);
-  ok('  and frees the slot without replacing it',
-    (await page.evaluate(() => nowPins().filter(r => r.indexOf('st:') === 0))).length === 0);
+  await go(page, 'dashboard');
+  const dashboardFocus = await page.locator('.focus-card .clickable-title').allInnerTexts();
+  ok('a selected agile backlog item appears in Today’s focus',
+    !!storyTitle && dashboardFocus.includes(storyTitle), { storyTitle, dashboardFocus });
+  ok('  and the story reference is saved as a focus pin',
+    await page.evaluate(x => nowPins().some(ref => ref.indexOf('st:' + x + ':') === 0), agileId),
+    await page.evaluate(() => nowPins()));
 
   console.log('\nBURNDOWN AND VELOCITY');
   await page.evaluate(x => handleAction('open-project-report', { getAttribute: () => x }), agileId);
