@@ -36,6 +36,6 @@ jobs:
       - name: Install Playwright and Chromium
         run: |
           npm install --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
       - name: Drive the app in Chromium
         run: npm run test:ui
