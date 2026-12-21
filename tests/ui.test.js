@@ -44,6 +44,15 @@ async function dragRow(page, rowSel, fromIdx, toIdx) {
   await page.waitForTimeout(400);
 }
 
+async function ensureProjectExpanded(card) {
+  // The same card may already be expanded after an earlier navigation.
+  // Clicking its header blindly would collapse it and make milestone selectors disappear.
+  if (!(await card.locator('.project-body').count())) {
+    await card.locator('.project-head').click();
+  }
+  await card.locator('.project-body').waitFor({ state: 'visible', timeout: 10000 });
+}
+
 function waitForServer(tries = 40) {
   return new Promise((resolve, reject) => {
     const attempt = n => {
@@ -184,7 +193,7 @@ async function launch() {
   await page.click('[data-action="nav"][data-view="projects"]');
   await page.waitForTimeout(300);
   const starTarget = page.locator('.project-card', { hasText: 'Site installation' });
-  await starTarget.locator('.project-head').click();
+  await ensureProjectExpanded(starTarget);
   await page.waitForSelector('.sub-row');
   ok('milestone rows carry the shared pin control', await page.locator('.sub-row .pin-btn').count() > 0);
   const msTitle = await page.locator('.sub-row .sub-title').first().innerText();
@@ -198,7 +207,7 @@ async function launch() {
     (await page.locator('.focus-card .clickable-title').allInnerTexts()).includes(msTitle), msTitle);
   await page.click('[data-action="nav"][data-view="projects"]');
   await page.waitForTimeout(300);
-  await starTarget.locator('.project-head').click();
+  await ensureProjectExpanded(starTarget);
   await page.waitForSelector('.sub-row');
   await page.locator('.sub-row').first().locator('.pin-btn').click();
   await page.waitForTimeout(300);
@@ -227,7 +236,7 @@ async function launch() {
 
   // Every entry point renders the one shared control.
   await page.click('[data-action="nav"][data-view="projects"]');
-  await page.locator('.project-card', { hasText: 'Site installation' }).locator('.project-head').click();
+  await ensureProjectExpanded(page.locator('.project-card', { hasText: 'Site installation' }));
   await page.waitForSelector('.sub-row');
   ok('milestones and project tasks use the same pin control',
     await page.locator('.sub-row .pin-btn').count() > 0
