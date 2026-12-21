@@ -2461,8 +2461,6 @@ function renderSidebar(){
     </div>
     ${navItem('dashboard', icon('reports'), 'My Life Dashboard')}
     ${navItem('inbox', icon('inbox'), 'Inbox', inboxCount||'')}
-    ${navItem('now', icon('now'), 'Now / Today')}
-    ${navItem('prioritize', icon('reports'), 'Prioritize')}
     ${navItem('pomodoro', icon('now'), 'Focus Timer')}
     ${navItem('projects', icon('projects'), 'Projects')}
 
@@ -2540,11 +2538,12 @@ function renderView(){
     case 'followups': return renderFollowupsView();
     case 'recurring': return renderRecurringView();
     case 'reports': return renderReportsView();
-    case 'prioritize': return renderPrioritizeView();
     case 'pomodoro': return renderPomodoroView();
     case 'review': return renderReviewView();
     case 'settings': return renderSettingsView();
-    default: return renderNowView();
+    case 'now': return renderLifeDashboard(); // legacy deep links now land on the dashboard
+    case 'prioritize': return renderLifeDashboard(); // legacy deep links now land on the dashboard
+    default: return renderLifeDashboard();
   }
 }
 
@@ -2571,78 +2570,32 @@ function scheduleMidnightRollover(){
 }
 
 function renderLifeDashboard(){
-  const scope = ui.dashboardProjectScope === 'all' ? 'all' : 'active';
-  const today = todayISO();
-  const now = new Date();
-  const weekEnd = new Date(now); weekEnd.setDate(weekEnd.getDate()+7);
-  const iso = d => fmtISO(d);
-  const inDashboardScope = it => scope==='all' || (it.type==='project' ? inactiveProjects.indexOf(it.id)===-1 : !it.projectId || inactiveProjects.indexOf(it.projectId)===-1);
-  const active = items().filter(it => it.status !== 'done' && it.status !== 'archived' && inDashboardScope(it));
-  const projectItems = projects().filter(p => scope==='all' || inactiveProjects.indexOf(p.id)===-1);
-  const actionItems = active.filter(it => it.type === 'task' || it.type === 'milestone');
-  const overdue = actionItems.filter(it => it.dueDate && it.dueDate < today)
-    .sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
-  const dueSoon = actionItems.filter(it => it.dueDate && it.dueDate >= today && it.dueDate <= iso(weekEnd))
-    .sort((a,b) => a.dueDate.localeCompare(b.dueDate));
-  const blocked = active.filter(it => it.status === 'blocked' || it.blocked === true || !!it.blockedReason);
-  const focus = focusList();
-  const finished = completedItems().filter(it=>it.completedAt.slice(0,10)>=fmtISO(addDays(new Date(),-6)));
-  const attention = projectItems.map(p=>({p,st:projectStats(p)}))
-    .filter(x=>x.st && ['overdue','behind','risk','stalled','noplan'].includes(x.st.health))
+  const today=todayISO(), weekEnd=fmtISO(addDays(new Date(),7));
+  const esc=value=>String(value==null?'':value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const active=items().filter(it=>it.status!=='done'&&it.status!=='archived');
+  const actions=active.filter(it=>it.type==='task'||it.type==='milestone');
+  const overdue=actions.filter(it=>it.dueDate&&it.dueDate<today).sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
+  const upcoming=actions.filter(it=>it.dueDate&&it.dueDate>=today&&it.dueDate<=weekEnd).sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
+  const focus=focusList().filter(entry=>!entry.done).slice(0,3);
+  const attention=projects().filter(p=>p.status!=='done'&&p.status!=='archived'&&inactiveProjects.indexOf(p.id)===-1)
+    .map(p=>({p,st:projectStats(p)})).filter(x=>x.st&&['overdue','behind','risk','stalled','noplan'].includes(x.st.health))
     .sort((a,b)=>HEALTH_ORDER.indexOf(a.st.health)-HEALTH_ORDER.indexOf(b.st.health)).slice(0,5);
-  const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-  const dateLabel = value => value ? new Date(value+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}) : 'No due date';
-  const rows = (arr, empty, action) => arr.length ? arr.slice(0,5).map(it =>
-    '<button class="pick-row" style="width:100%;text-align:left" data-action="'+action+'" data-id="'+esc(it.id)+'">' +
-    '<span style="flex:1;min-width:0"><strong>'+esc(it.title)+'</strong><span class="item-meta">'+esc(it.category || 'Unfiled')+(it.dueDate ? ' · due '+esc(dateLabel(it.dueDate)) : '')+'</span></span>' +
-    '<span aria-hidden="true">›</span></button>').join('') : '<div class="view-sub" style="padding:12px 0">'+empty+'</div>';
-  const metric = (value,label,detail,view) => '<button class="rollup-tile" data-action="nav" data-view="'+view+'">' +
-    '<div class="v">'+value+'</div><div class="k">'+label+'</div><div class="drill">'+detail+'</div></button>';
-  const reviewCard = (title,questions,view,label) => '<section class="card"><div class="pipeline-head"><div class="pipeline-title">'+title+'</div><a class="btn btn-sm" href="#" data-action="nav" data-view="'+view+'">'+label+'</a></div><ul style="padding-left:20px;margin:8px 0 0">'+questions.map(q=>'<li style="margin:7px 0">'+q+'</li>').join('')+'</ul></section>';
-  return '<div class="view">' +
-    '<div class="view-head"><div><div class="view-title">My Life Dashboard</div>' +
-    '<div class="view-sub">A calm overview of what needs attention across your life. Counts are based on records you have entered.</div></div>' +
-    renderTodayStamp() + '</div>' +
-    '<div class="filter-bar" style="margin:0 0 14px;align-items:center"><span class="view-sub" style="margin:0">Project scope</span><button class="chip '+(scope==='all'?'on':'')+'" data-action="dashboard-project-scope" data-scope="all">All projects</button><button class="chip '+(scope==='active'?'on':'')+'" data-action="dashboard-project-scope" data-scope="active">Unarchived projects only</button></div>' +
-    '<div class="capture"><input id="dashboard-capture" aria-label="Quick capture" placeholder="Quick capture — task, idea, reminder…" autocomplete="off" />' +
-    '<button class="btn btn-primary" type="button" data-action="dashboard-capture">＋ Capture</button></div>' +
-    '<div class="rollup-grid">' +
-    metric(projectItems.length,scope==='all'?'All projects':'Unarchived projects','Portfolios, programmes and projects in this scope','projects') +
-    metric(overdue.length,'Overdue actions','Tasks and milestones past due','inbox') +
-    metric(focus.length,'Current focus','Pinned priorities · aim for 1–3','now') +
-    metric(blocked.length,'Blocked items','Items marked as blocked or waiting','projects') + '</div>' +
-    '<div class="grid-two" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;margin-bottom:14px">' +
-    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Today’s focus</div><a class="btn btn-sm" href="#" data-action="nav" data-view="now">Open Now</a></div>' +
-    (focus.length ? focus.slice(0,3).map((it,i) => '<div class="focus-card" style="margin:8px 0"><div class="focus-num">'+(i+1)+'</div><div><div class="focus-title">'+esc(it.title)+'</div><div class="item-meta">'+esc(it.category || 'Unfiled')+'</div></div></div>').join('') :
-    '<div class="view-sub" style="padding:12px 0">Nothing pinned yet. Choose one to three priorities for today.</div>') + '</section>' +
-    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Overdue actions</div><span class="chip">'+overdue.length+'</span></div>' +
-    rows(overdue,'No overdue actions.','dashboard-open-item') + '</section>' +
-    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Today & next 7 days</div><span class="chip">'+dueSoon.length+'</span></div>' +
-    rows(dueSoon,'Nothing with a due date in the next seven days.','dashboard-open-item') +
-    '<div class="view-sub" style="margin-top:8px">Appointments are not shown here unless they are recorded as dated items.</div></section>' +
-    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Projects needing attention</div><a class="btn btn-sm" href="#" data-action="nav" data-view="projects">All projects</a></div>' +
-    (attention.length ? attention.map(x=>'<div class="pipeline-row"><div class="item-main"><b>'+esc(x.p.title)+'</b><div class="item-meta">'+esc(x.p.category||'Unfiled')+' · '+esc(HEALTH_META[x.st.health]?.label||x.st.health)+'</div></div><button class="btn btn-sm" data-action="dashboard-open-item" data-id="'+esc(x.p.id)+'">Open</button></div>').join('') :
-    '<div class="view-sub" style="padding:12px 0">No active projects currently flagged overdue, behind, at risk, stalled or without a plan.</div>') + '</section>' +
-    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Blocked / waiting</div><span class="chip">'+blocked.length+'</span></div>' +
-    rows(blocked,'Nothing currently marked as blocked.','dashboard-open-item') + '</section>' +
-    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">This week’s outcomes</div><a class="btn btn-sm" href="#" data-action="nav" data-view="review">Weekly review</a></div>' +
-    '<div class="view-sub">Choose the outcomes you want to finish this week during your review. Recently completed: '+finished.length+' item'+(finished.length===1?'':'s')+' in the last 7 days.</div>' +
-    '<div class="view-sub" style="margin-top:8px">Weekly outcomes are not yet stored as a separate planning record.</div></section></div>' +
-    '<div class="grid-two" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;margin-top:14px">' +
-    reviewCard('Weekly Review',[
-      'What did I finish?',
-      'What is blocked or overdue?',
-      'What deserves attention this week?',
-      'What can I pause, delegate, defer or drop?',
-      'Is my workload aligned with my priorities?',
-      'What is the single most important next action for each active project?'
-    ],'weekly-review','Open review') +
-    reviewCard('Portfolio Review',[
-      'Which life areas are being neglected?',
-      'Which programmes and projects justify continued effort?',
-      'Are commitments exceeding available time or money?',
-      'What should receive more or less attention next month?'
-    ],'portfolio-review','Review portfolio') +
+  const dateLabel=value=>value?new Date(value+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}):'';
+  const itemRows=(arr,empty)=>arr.length?arr.slice(0,5).map(it=>'<button class="pick-row" style="width:100%;text-align:left" data-action="dashboard-open-item" data-id="'+esc(it.id)+'"><span style="flex:1;min-width:0"><strong>'+esc(it.title)+'</strong><span class="item-meta">'+esc(it.category||'Unfiled')+' · '+esc(dateLabel(it.dueDate))+'</span></span><span aria-hidden="true">›</span></button>').join(''):'<div class="view-sub" style="padding:10px 0">'+empty+'</div>';
+  return '<div class="view">'+
+    '<div class="view-head"><div><div class="view-title">My Dashboard</div><div class="view-sub">'+new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+'</div></div></div>'+
+    '<div class="capture"><input id="dashboard-capture" aria-label="Quick capture" placeholder="Capture a task, idea or reminder…" autocomplete="off"/><button class="btn btn-primary" type="button" data-action="dashboard-capture">＋ Capture</button></div>'+
+    '<div class="grid-two" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px">'+
+    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Today’s focus</div><span class="view-sub">Up to 3 items</span></div>'+
+    (focus.length?focus.map((entry,i)=>{const targetId=entry.kind==='task'&&entry.item?entry.item.id:entry.project&&entry.project.id;const action=entry.kind==='task'?'open-item':'open-project-report';return '<div class="focus-card" style="margin:8px 0"><div class="focus-num">'+(i+1)+'</div><div class="item-main"><button class="clickable-title" data-action="'+action+'" data-id="'+esc(targetId||'')+'">'+esc(entry.title)+'</button><div class="item-meta">'+esc(entry.category||'Unfiled')+'</div></div></div>';}).join(''):'<div class="view-sub" style="padding:10px 0">Nothing selected for today. Pin a task from a project or task list.</div>')+'</section>'+
+    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Due and overdue</div><span class="chip">'+(overdue.length+upcoming.length)+'</span></div>'+
+    (overdue.length?'<div class="view-sub" style="color:var(--c-danger);font-weight:700;margin:8px 0 4px">Overdue · '+overdue.length+'</div>'+itemRows(overdue,''):'')+
+    (upcoming.length?'<div class="view-sub" style="margin:10px 0 4px">Next 7 days · '+upcoming.length+'</div>'+itemRows(upcoming,''):'')+
+    (!overdue.length&&!upcoming.length?'<div class="view-sub" style="padding:10px 0">Nothing overdue or due in the next seven days.</div>':'')+'</section>'+
+    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Projects needing attention</div><a class="btn btn-sm" href="#" data-action="nav" data-view="projects">All projects</a></div>'+
+    (attention.length?attention.map(x=>'<div class="pipeline-row"><div class="item-main"><button class="clickable-title" data-action="open-project-report" data-id="'+esc(x.p.id)+'">'+esc(x.p.title)+'</button><div class="item-meta">'+esc(HEALTH_META[x.st.health]?.label||x.st.health)+' · '+(x.st.pct==null?'Unmeasured':x.st.pct+'%')+'</div></div></div>').join(''):'<div class="view-sub" style="padding:10px 0">No active projects currently flagged for attention.</div>')+'</section>'+
+    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Recently completed</div><a class="btn btn-sm" href="#" data-action="nav" data-view="reports">Reports</a></div>'+
+    '<div class="view-sub">'+completedItems().filter(it=>it.completedAt&&it.completedAt.slice(0,10)>=fmtISO(addDays(new Date(),-6))).length+' items completed in the last 7 days.</div></section>'+
     '</div></div>';
 }
 
@@ -3927,7 +3880,7 @@ function renderReportsView(){
   return `<div class="view">
     <div class="view-head">
       <div><div class="view-title">Reports</div><div class="view-sub">Progress by life area, project, and habit — plus a full completed-tasks timeline.</div></div>
-      <button class="btn" data-action="export-report">⇩ Export ${tab==='projects'?'portfolio':tab==='portfolio'?'the tree':tab==='wins'?'your wins':tab==='areas'?'life areas':tab==='habits'?'habits':tab==='compare'?'comparison':'completed work'}</button>
+      <button class="btn" data-action="export-report">⇩ Export ${tab==='projects'?'portfolio':tab==='portfolio'?'the tree':tab==='wins'?'your wins':tab==='areas'?'life areas':tab==='habits'?'habits':tab==='compare'?'comparison':tab==='time'?'time report':'completed work'}</button>
     </div>
     ${reportScopeControl()}
     <div class="chip-row">
@@ -3938,8 +3891,9 @@ function renderReportsView(){
       <button class="chip ${tab==='habits'?'on':''}" data-action="reports-tab" data-tab="habits">Habits</button>
       <button class="chip ${tab==='compare'?'on':''}" data-action="reports-tab" data-tab="compare">Compare</button>
       <button class="chip ${tab==='timeline'?'on':''}" data-action="reports-tab" data-tab="timeline">Timeline</button>
+      <button class="chip ${tab==='time'?'on':''}" data-action="reports-tab" data-tab="time">Time</button>
     </div>
-    ${tab==='projects'? renderReportsProjectsView() : tab==='portfolio'? renderReportsPortfolioView() : tab==='wins'? renderReportsWinsView() : tab==='habits'? renderReportsHabitsView() : tab==='compare'? renderReportsCompareView() : tab==='timeline'? renderReportsTimelineView() : renderReportsAreasView()}
+    ${tab==='projects'? renderReportsProjectsView() : tab==='portfolio'? renderReportsPortfolioView() : tab==='wins'? renderReportsWinsView() : tab==='habits'? renderReportsHabitsView() : tab==='compare'? renderReportsCompareView() : tab==='timeline'? renderReportsTimelineView() : tab==='time'? renderReportsTimeView() : renderReportsAreasView()}
   </div>`;
 }
 
@@ -4493,6 +4447,44 @@ function renderReportsCompareView(){
         </div>
       </div>` : ''}
   `;
+}
+
+function timeReportData(){
+  const range=ui.timeReportRange||'30d', today=todayISO();
+  const days=range==='7d'?7:range==='30d'?30:range==='90d'?90:null;
+  const from=days?fmtISO(addDays(new Date(),-(days-1))):'0000-01-01';
+  const tasks=items().filter(it=>it.type==='task');
+  const projectsById=new Map(projects().map(p=>[p.id,p]));
+  const rows=[];
+  tasks.forEach(task=>(Array.isArray(task.timeSessions)?task.timeSessions:[]).forEach(session=>{
+    if(!session||session.kind==='break'||!Number(session.seconds))return;
+    const date=String(session.date||'').slice(0,10);
+    if(!date||date<from||date>today)return;
+    rows.push({task,project:task.projectId?projectsById.get(task.projectId):null,date,seconds:Math.max(0,Number(session.seconds)||0),source:session.source==='manual'?'Manual entry':'Focus Timer'});
+  }));
+  const total=rows.reduce((n,r)=>n+r.seconds,0);
+  const byProject=new Map();
+  rows.forEach(r=>{const key=r.project?r.project.id:'__standalone__';if(!byProject.has(key))byProject.set(key,{project:r.project,seconds:0,tasks:new Map()});const g=byProject.get(key);g.seconds+=r.seconds;const t=g.tasks.get(r.task.id)||{task:r.task,seconds:0};t.seconds+=r.seconds;g.tasks.set(r.task.id,t);});
+  return {range,from,today,rows,total,groups:Array.from(byProject.values()).sort((a,b)=>b.seconds-a.seconds)};
+}
+function renderReportsTimeView(){
+  const d=timeReportData(),fmt=fmtTrackedTime;
+  const taskOptions=items().filter(it=>it.type==='task').sort((a,b)=>String(a.title||'').localeCompare(String(b.title||'')));
+  const ranges=[['7d','7 days'],['30d','30 days'],['90d','90 days'],['all','All time']];
+  return '<div class="view-sub" style="margin-bottom:12px">Recorded focus time from the Focus Timer and manual entries. Breaks and unrecorded time are excluded.</div>'+
+    '<div class="chip-row">'+ranges.map(([key,label])=>'<button class="chip '+(d.range===key?'on':'')+'" data-action="time-range" data-range="'+key+'">'+label+'</button>').join('')+'</div>'+
+    '<section class="card" style="margin-top:12px"><div class="pipeline-title" style="margin-bottom:10px">Add a manual time entry</div><div class="view-sub" style="margin-bottom:10px">Record work completed outside the Focus Timer.</div><div class="field"><label for="manual-time-task">Task</label><select id="manual-time-task"><option value="">Choose a task…</option>'+taskOptions.map(t=>'<option value="'+t.id+'">'+esc(t.title)+'</option>').join('')+'</select></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px"><div class="field"><label for="manual-time-date">Date</label><input id="manual-time-date" type="date" value="'+todayISO()+'"/></div><div class="field"><label for="manual-time-hours">Hours</label><input id="manual-time-hours" type="number" min="0" max="24" step="1" value="0"/></div><div class="field"><label for="manual-time-minutes">Minutes</label><input id="manual-time-minutes" type="number" min="0" max="59" step="1" value="30"/></div></div><div class="field"><label for="manual-time-note">Note (optional)</label><input id="manual-time-note" type="text" maxlength="240" placeholder="What did you work on?"/></div><button class="btn btn-primary" data-action="manual-time-add">＋ Add time</button></section>'+
+    '<div class="rollup-grid"><div class="rollup-tile"><div class="v">'+fmt(d.total)+'</div><div class="k">Total tracked</div><div class="drill">'+d.rows.length+' recorded sessions</div></div><div class="rollup-tile"><div class="v">'+d.groups.length+'</div><div class="k">Projects / task groups</div><div class="drill">'+(d.range==='all'?'All recorded time':'From '+d.from)+'</div></div></div>'+
+    (d.groups.length?d.groups.map(g=>'<section class="card" style="margin-top:12px"><div class="pipeline-head"><div class="pipeline-title">'+(g.project?'<button class="clickable-title" data-action="open-project-report" data-id="'+g.project.id+'">'+esc(g.project.title)+'</button>':'Standalone tasks')+'</div><strong>'+fmt(g.seconds)+'</strong></div>'+
+      Array.from(g.tasks.values()).sort((a,b)=>b.seconds-a.seconds).map(t=>'<div class="pipeline-row"><div class="item-main"><button class="clickable-title" data-action="open-item" data-id="'+t.task.id+'">'+esc(t.task.title)+'</button><div class="item-meta">'+(t.task.timeSessions||[]).filter(x=>x&&x.kind!=='break'&&String(x.date||'').slice(0,10)>=d.from&&String(x.date||'').slice(0,10)<=d.today).length+' sessions</div></div><strong>'+fmt(t.seconds)+'</strong></div>').join('')+'</section>').join(''):'<div class="empty" style="margin-top:14px">No recorded focus sessions in this period.</div>');
+}
+function exportTimeReport(){
+  const d=timeReportData();
+  const html='<h1>Time report</h1><p>Period: '+esc(d.range==='all'?'All time':d.from+' to '+d.today)+'</p><p><b>Total tracked: '+fmtTrackedTime(d.total)+'</b></p>'+
+    '<table cellpadding="6" cellspacing="0" border="1" style="border-collapse:collapse"><tr><th>Project</th><th>Task</th><th>Date</th><th>Duration</th><th>Source</th></tr>'+
+    d.rows.sort((a,b)=>a.date.localeCompare(b.date)).map(r=>'<tr><td>'+esc(r.project?r.project.title:'Standalone')+'</td><td>'+esc(r.task.title)+'</td><td>'+esc(r.date)+'</td><td>'+fmtTrackedTime(r.seconds)+'</td><td>'+r.source+'</td></tr>').join('')+'</table>';
+  downloadWordDoc('time-report-'+todayISO()+'.doc','Time report',html);
+  pushToast('Time report downloaded');
 }
 
 function renderReportsTimelineView(){
@@ -6650,6 +6642,21 @@ function handleAction(action, el){
       render(); break;
     }
     case 'reports-tab': ui.reportsTab = el.getAttribute('data-tab'); render(); break;
+    case 'time-range': ui.timeReportRange=el.getAttribute('data-range')||'30d'; render(); break;
+    case 'manual-time-add': {
+      const taskId=qs('#manual-time-task')?.value||'', task=byId(taskId);
+      const date=qs('#manual-time-date')?.value||todayISO();
+      const hours=Math.max(0,Math.min(24,Number(qs('#manual-time-hours')?.value)||0));
+      const minutes=Math.max(0,Math.min(59,Number(qs('#manual-time-minutes')?.value)||0));
+      const seconds=Math.round(hours*3600+minutes*60);
+      const note=(qs('#manual-time-note')?.value||'').trim().slice(0,240);
+      if(!task||task.type!=='task'){pushToast('Choose a task first');break;}
+      if(!seconds){pushToast('Enter a duration greater than zero');break;}
+      if(!Array.isArray(task.timeSessions))task.timeSessions=[];
+      task.timeSessions.push({id:uid(),date:date+'T12:00:00.000Z',seconds,kind:'focus',source:'manual',note,completed:true});
+      task.timeSpentSeconds=taskTrackedSeconds(task)+seconds;
+      persist();render();pushToast('Time entry added');break;
+    }
     case 'report-project-scope': ui.reportProjectScope = el.getAttribute('data-scope')==='all'?'all':'active'; render(); break;
     case 'dashboard-project-scope': ui.dashboardProjectScope = el.getAttribute('data-scope')==='all'?'all':'active'; render(); break;
     case 'wins-range': ui.winsRange = el.getAttribute('data-range'); render(); break;
@@ -6691,6 +6698,7 @@ function handleAction(action, el){
       else if(t==='compare') exportCompareReport();
       else if(t==='habits') exportHabitsReport();
       else if(t==='timeline') exportTimelineReport();
+      else if(t==='time') exportTimeReport();
       else exportPortfolioReport();
       break;
     }
