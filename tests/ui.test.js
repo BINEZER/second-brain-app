@@ -171,11 +171,12 @@ async function launch() {
     dashboardFocus.every(t => ['Charlie', 'Delta', 'Echo', 'Foxtrot'].includes(t)), dashboardFocus);
 
   // Remove one pin from the Inbox; the saved list changes without a separate Now page.
+  const charlieId = (await st()).items.find(i => i.title === 'Charlie').id;
   await page.click('[data-action="nav"][data-view="inbox"]');
   await page.locator('.item-row').filter({ hasText: 'Charlie' }).locator('[data-action="toggle-pin"]').click();
   await page.waitForTimeout(300);
   ok('unpinning from the source list removes exactly that reference',
-    !(await st()).settings.nowPins.some(ref => ref === (await page.locator('.item-row').filter({ hasText: 'Charlie' }).getAttribute('data-id'))));
+    !(await st()).settings.nowPins.includes(charlieId), (await st()).settings.nowPins);
 
   console.log('\nDASHBOARD — project milestones can be selected as focus');
   // Clear the task pins so the milestone is visible in the dashboard's three slots.
