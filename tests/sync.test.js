@@ -254,7 +254,7 @@ function snapshot({ xp, at, stamped, device, title }) {
   await phone.page.waitForTimeout(400);
   ok('  and shows it on screen', /Booked the crane/.test(await phone.page.locator('.view').innerText()));
 
-  console.log('\nTHE NOW LIST IS THE SAME LIST ON BOTH');
+  console.log('\nDASHBOARD FOCUS — pins sync across devices');
   /* Now pins and the archive list the Up next pipeline reads both have to cross.
      The pins used to be truncated to three on load, and the archive list lived in
      a second document with its own rules, so two devices could agree on
@@ -277,10 +277,10 @@ function snapshot({ xp, at, stamped, device, title }) {
   ok('four pins stay four on the device that set them', laptopPins.length === 4, laptopPins);
   const phonePins = await pinsOn(phone.page);
   ok('  and arrive whole on the other one', JSON.stringify(phonePins) === JSON.stringify(laptopPins), { phonePins, laptopPins });
-  await phone.page.click('[data-action="nav"][data-view="now"]');
+  await phone.page.click('[data-action="nav"][data-view="dashboard"]');
   await phone.page.waitForTimeout(400);
   const shown = await phone.page.locator('.focus-card').count();
-  ok('  and all four are on screen, not three', shown === 4, shown);
+  ok('  and the dashboard shows its three-item focus limit', shown === 3, shown);
 
   // Archiving a project changes what Up next offers, so it has to cross too.
   await laptop.page.evaluate(() => {
