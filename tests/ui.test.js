@@ -211,23 +211,19 @@ async function launch() {
      all — so one already in Now looked identical to one that was not. */
   await page.click('[data-action="nav"][data-view="inbox"]');
   await page.waitForTimeout(300);
-  const pinRow = page.locator('.item-row').first();
-  ok('a pin button starts un-pinned',
-    !(await pinRow.locator('.pin-btn').getAttribute('class')).includes('pinned'));
-  await pinRow.locator('.pin-btn').click();
+  const unpinnedButton = page.locator('.item-row .pin-btn:not(.pinned)').first();
+  const pinId = await unpinnedButton.getAttribute('data-id');
+  ok('an unpinned task is available to select', !!pinId, pinId);
+  ok('a pin button starts un-pinned', !(await unpinnedButton.getAttribute('class')).includes('pinned'));
+  await unpinnedButton.click();
   await page.waitForTimeout(400);
-  const pinnedBtn = page.locator('.item-row').first().locator('.pin-btn');
-  ok('  and shows as pinned once it is in Now',
-    (await pinnedBtn.getAttribute('class')).includes('pinned'));
-  ok('  with a title saying what a click does now',
-    /already in now/i.test(await pinnedBtn.getAttribute('title')));
-  ok('  and aria-pressed for anyone not seeing the styling',
-    (await pinnedBtn.getAttribute('aria-pressed')) === 'true');
-  // Pinned stays clickable: you must be able to take it out from where you are.
+  const pinnedBtn = page.locator('.item-row .pin-btn[data-id="' + pinId + '"]');
+  ok('and shows as pinned after selection', (await pinnedBtn.getAttribute('class')).includes('pinned'));
+  ok('the pin button explains how to remove the item', /already in now/i.test(await pinnedBtn.getAttribute('title')));
+  ok('pin state is exposed accessibly', (await pinnedBtn.getAttribute('aria-pressed')) === 'true');
   await pinnedBtn.click();
   await page.waitForTimeout(400);
-  ok('clicking a pinned button takes it out of Now',
-    !(await page.locator('.item-row').first().locator('.pin-btn').getAttribute('class')).includes('pinned'));
+  ok('clicking a pinned button removes it from focus', !(await page.locator('.item-row .pin-btn[data-id="' + pinId + '"]').getAttribute('class')).includes('pinned'));
 
   // Every entry point renders the one shared control.
   await page.click('[data-action="nav"][data-view="projects"]');
@@ -803,6 +799,46 @@ async function launch() {
   ok('review ticks survive a reload', persisted === 1, persisted);
   ok('recurring series survive a reload', (await st()).recurring.length === 0 && (await st()).items.some(i => i.seriesId));
   ok('a monthly habit survives a reload', ((await st()).habits.find(h => h.name === 'Net worth snapshot') || {}).frequency.type === 'monthly');
+
+  console.log('\\nLIFE DOMAINS');
+  const domainChange = await page.evaluate(() => {
+    const added = addLifeArea('QA Persistence Domain');
+    const renamed = added && renameLifeArea('QA Persistence Domain', 'QA Renamed Domain');
+    persistLifeAreas();
+    return { added, renamed, names: state.state.lifeAreas.map(a => a.name) };
+  });
+  ok('Life Domains can be added and renamed', domainChange.added && domainChange.renamed, domainChange);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.sidebar');
+  let domainNames = await page.evaluate(() => state.state.lifeAreas.map(a => a.name));
+  ok('renamed Life Domain survives reload', domainNames.includes('QA Renamed Domain'), domainNames);
+  const staleCheck = await page.evaluate(async () => {
+    const prior = window.SB_LB, priorDb = window.db;
+    window.db = {};
+    window.SB_LB = { load: () => Promise.resolve(), areas: () => [{name:'Stale Legacy Domain'}], save: () => Promise.resolve() };
+    state.areasMigratedV2 = false;
+    await migrateAreasIfNeeded();
+    const names = state.state.lifeAreas.map(a => a.name);
+    window.SB_LB = prior;
+    if (priorDb === undefined) delete window.db; else window.db = priorDb;
+    return names;
+  });
+  ok('stale Binder snapshot cannot replace current domains', staleCheck.includes('QA Renamed Domain') && !staleCheck.includes('Stale Legacy Domain'), staleCheck);
+  await page.evaluate(() => { deleteLifeArea('QA Renamed Domain'); persistLifeAreas(); });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.sidebar');
+  domainNames = await page.evaluate(() => state.state.lifeAreas.map(a => a.name));
+  ok('deleted Life Domain stays deleted after reload', !domainNames.includes('QA Renamed Domain'), domainNames);
+
+  console.log('\\nPWA');
+  const pwa = await page.evaluate(async () => {
+    const response = await fetch(document.querySelector('link[rel="manifest"]').href);
+    const data = await response.json();
+    const reg = await navigator.serviceWorker.getRegistration('/');
+    return { ok: response.ok, display: data.display, icons: (data.icons || []).length, worker: !!(reg && reg.active) };
+  });
+  ok('PWA manifest has standalone display and app icon', pwa.ok && pwa.display === 'standalone' && pwa.icons > 0, pwa);
+  ok('offline service worker is active', pwa.worker, pwa);
 
   // The property that matters: nothing outside the local server was ever served,
   // so the owner's live Firestore cannot have been read or written.
