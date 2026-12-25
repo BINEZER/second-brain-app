@@ -493,7 +493,7 @@ reset();
                    startDate: d(-40), dueDate: d(-2), budget: 100, actualCost: 80 });
   won.subtasks = [{id:'w1',title:'a',done:true,effort:'L',doneAt:iso(now-6*DAY),xpAwarded:true},
                   {id:'w2',title:'b',done:true,effort:'S',doneAt:iso(now-5*DAY),xpAwarded:true}];
-  const late = mk({ title:'Late one', status:'done', completedAt: iso(now-3*DAY),
+  const late = mk({ title:'Late one', status:'done', completedAt: iso(now-40*DAY),
                     startDate: d(-40), dueDate: d(-10), budget: 100, actualCost: 150 });
   const running = mk({ title:'Still going', startDate: d(-20) });
   running.subtasks = [{id:'r1',title:'a',done:true,effort:'M',doneAt:iso(now-2*DAY),xpAwarded:true},
