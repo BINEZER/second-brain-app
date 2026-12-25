@@ -204,7 +204,7 @@ async function launch() {
   await page.click('[data-action="nav"][data-view="dashboard"]');
   await page.waitForTimeout(300);
   ok('the selected milestone appears in Today’s focus',
-    (await page.locator('.focus-card .clickable-title').allInnerTexts()).includes(msTitle), msTitle);
+    (await page.locator('.focus-card .item-title').allInnerTexts()).includes(msTitle), msTitle);
   await page.click('[data-action="nav"][data-view="projects"]');
   await page.waitForTimeout(300);
   await ensureProjectExpanded(starTarget);
