@@ -501,7 +501,7 @@ reset();
                       {id:'r2',title:'b',done:false,effort:'M',doneAt:null,xpAwarded:false}];
 
   const w = __in('winsData')('quarter');
-  eq('finished projects are reported', w.delivered.length, 2);
+  eq('finished projects are reported, including the older win within the quarter', w.delivered.length, 3);
   eq('  newest first', w.delivered[0].p.title, 'Late one');
   const shipment = w.delivered.find(x=>x.p.title==='Shipment cleared');
   eq('  with the steps behind it', shipment.steps, 2);
