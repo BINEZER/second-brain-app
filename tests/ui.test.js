@@ -156,9 +156,9 @@ async function launch() {
   console.log('\nDASHBOARD — today’s focus reflects explicitly pinned work');
   await page.click('[data-action="nav"][data-view="dashboard"]');
   await page.waitForTimeout(300);
-  ok('the unified dashboard is the home view', await page.locator('.view-title').innerText() === 'My Dashboard');
+  ok('the unified dashboard is the home view', await page.locator('.view-title').innerText() === 'My Life Dashboard');
   ok('focus starts empty when nothing is pinned',
-    /Nothing selected for today/.test(await page.locator('.card').first().innerText()));
+    /Nothing pinned for today/.test(await page.locator('.card').first().innerText()));
 
   await page.click('[data-action="nav"][data-view="inbox"]');
   for (const t of ['Charlie', 'Delta', 'Echo', 'Foxtrot']) {
@@ -174,7 +174,7 @@ async function launch() {
     (await st()).settings.nowPins.length === 4, (await st()).settings.nowPins.length);
   await page.click('[data-action="nav"][data-view="dashboard"]');
   await page.waitForTimeout(300);
-  const dashboardFocus = await page.locator('.focus-card .clickable-title').allInnerTexts();
+  const dashboardFocus = await page.locator('.focus-card .item-title').allInnerTexts();
   ok('the dashboard renders its three-item focus limit', dashboardFocus.length === 3, dashboardFocus);
   ok('the dashboard focus is drawn from the saved pins',
     dashboardFocus.every(t => ['Charlie', 'Delta', 'Echo', 'Foxtrot'].includes(t)), dashboardFocus);
