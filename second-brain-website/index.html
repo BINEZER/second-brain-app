@@ -5618,29 +5618,15 @@ function parentOptions(p){
 
 function modalEditItem(item){
   const areaNames = ['Inbox', ...state.state.lifeAreas.map(a=>a.name)];
-  // A task belongs to a project. A programme or portfolio holds projects, not tasks.
-  const projectOptions = projects().filter(p=>p.id!==item.id && (p.kind==null || p.kind==='project') && !isContainerKind(p));
+  const projectOptions = projects().filter(p=>p.id!==item.id);
   const isProj = item.type==='project';
-  const kind = item.kind || 'project';
-  const parents = isProj ? parentOptions(item) : [];
   const c = currency();
   const depth = isProj ? `
-    <div class="field"><label>Level</label>
-      <select id="ed-kind">${Object.keys(PROJECT_KINDS).map(k=>`<option value="${k}" ${k===kind?'selected':''}>${PROJECT_KINDS[k].mark} ${PROJECT_KINDS[k].label} — ${esc(PROJECT_KINDS[k].sub)}</option>`).join('')}</select>
-      <div class="view-sub" style="margin-top:4px">A programme or portfolio has no milestones of its own: it reports what the things under it add up to.</div>
-    </div>
-    ${kind!=='portfolio' ? `<div class="field"><label>Sits under</label>
-      <select id="ed-parent"><option value="">Nothing — stands on its own</option>${parents.map(x=>`<option value="${esc(x.id)}" ${x.id===item.parentId?'selected':''}>${PROJECT_KINDS[x.kind||'project'].mark} ${esc(x.title)}</option>`).join('')}</select>
-      ${parents.length?'':'<div class="view-sub" style="margin-top:4px">Nothing to sit under yet — make a programme or a portfolio first.</div>'}
-    </div>
-    <div class="field"><label>Weight in its parent</label><input id="ed-weight" type="number" min="0.1" step="0.1" value="${item.weight||1}"/>
-      <div class="view-sub" style="margin-top:4px">How much of the parent this one counts for, next to its siblings. Two at 1 and one at 3 means the third carries 60%.</div>
-    </div>` : ''}
-    ${kind==='project' ? `<div class="field"><label>How it is run</label>
+    <div class="field"><label>How it is run</label>
       <select id="ed-method">${Object.keys(METHODS).map(k=>`<option value="${k}" ${k===(item.method||'traditional')?'selected':''}>${METHODS[k].label} — ${esc(METHODS[k].sub)}</option>`).join('')}</select>
-      <div class="view-sub" style="margin-top:4px">Nothing is thrown away when you switch: the milestones stay, the backlog stays, only which one counts changes.</div>
-    </div>`:''}
-    <div class="field"><label>Reference</label><input id="ed-ref" type="text" placeholder="Order no., PO, contract, container…" value="${esc(item.ref||'')}"/></div>
+      <div class="view-sub" style="margin-top:4px">Choose the workflow that fits this project. You can switch without losing its milestones or backlog.</div>
+    </div>
+    <div class="field"><label>Reference</label><input id="ed-ref" type="text" placeholder="Reference or identifier…" value="${esc(item.ref||'')}"/></div>
     <div class="field"><label>Budget${c?' ('+esc(c)+')':''}</label><input id="ed-budget" type="number" min="0" step="1" placeholder="Optional" value="${item.budget!=null?item.budget:''}"/></div>
     <div class="field"><label>Spent so far${c?' ('+esc(c)+')':''}</label><input id="ed-spent" type="number" min="0" step="1" placeholder="Optional" value="${item.actualCost!=null?item.actualCost:''}"/></div>
     <div class="field"><label>Health</label>
@@ -6864,13 +6850,10 @@ function handleAction(action, el){
         if(qs('#ed-start')) item.startDate = edStart;
         item.dueDate = edDue;
         item.assignee = qs('#ed-assignee').value.trim() || null;
-        if(qs('#ed-kind')){
+        if(item.type==='project'){
           const num = sel => { const el = qs(sel); if(!el || el.value==='') return null; const n = Number(el.value); return isNaN(n)||n<0 ? null : n; };
-          item.kind = PROJECT_KINDS[qs('#ed-kind').value] ? qs('#ed-kind').value : 'project';
+          item.kind = 'project'; item.parentId = null; item.weight = 1;
           if(qs('#ed-method')) item.method = METHODS[qs('#ed-method').value] ? qs('#ed-method').value : 'traditional';
-          if(item.kind==='portfolio') item.parentId = null;
-          else if(qs('#ed-parent')) item.parentId = qs('#ed-parent').value || null;
-          const w = num('#ed-weight'); item.weight = w>0 ? w : 1;
           item.ref = qs('#ed-ref').value.trim();
           item.budget = num('#ed-budget');
           item.actualCost = num('#ed-spent');
