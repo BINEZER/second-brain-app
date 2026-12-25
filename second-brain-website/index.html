@@ -532,7 +532,8 @@
         .nav-item{padding:12px 10px}
         .modal-actions .btn,.triage-actions .btn{min-height:44px}
       }
-    </style>
+    .dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:14px}.dashboard-panel{min-width:0}.dashboard-focus-link{border:0;background:none;padding:0;color:var(--c-text);font:inherit;font-weight:650;cursor:pointer}.dashboard-focus-link:hover{color:var(--c-focus)}.dashboard-stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:0 0 16px}.dashboard-stat{padding:14px 16px;border:1px solid var(--c-border);border-radius:var(--radius-lg);background:var(--c-surface)}.dashboard-stat .n{font:700 25px 'Space Grotesk',sans-serif;color:var(--c-text)}.dashboard-stat .k{font-size:11px;color:var(--c-text-muted);margin-top:3px}.dashboard-chart-list{display:flex;flex-direction:column;gap:12px}.dashboard-chart-row{display:grid;grid-template-columns:minmax(78px,112px) minmax(0,1fr) 28px;align-items:center;gap:10px}.dashboard-chart-label{font-size:12px;color:var(--c-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dashboard-chart-track{height:9px;background:var(--c-surface-alt);border-radius:99px;overflow:hidden}.dashboard-chart-fill{height:100%;border-radius:99px;background:var(--c-focus);min-width:2px}.dashboard-chart-value{font:600 11px 'JetBrains Mono',monospace;color:var(--c-text-muted);text-align:right}.dashboard-week-bars{display:flex;align-items:flex-end;gap:10px;height:128px;padding-top:8px}.dashboard-week-day{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;height:100%;min-width:0}.dashboard-week-bar{width:min(100%,28px);min-height:3px;border-radius:6px 6px 2px 2px;background:var(--c-info)}.dashboard-week-day span{font-size:10px;color:var(--c-text-muted)}.focus-detail-row{display:flex;align-items:center;gap:12px;padding:13px 0;border-top:1px solid var(--c-border)}.focus-detail-row:first-child{border-top:0}.focus-detail-row .item-main{min-width:0;flex:1}.focus-detail-row .check,.focus-detail-row .pin-btn{flex-shrink:0}@media(max-width:520px){.dashboard-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-chart-row{grid-template-columns:80px minmax(0,1fr) 24px}}
+</style>
   </head>
   <body>
     <div id="app"></div>
@@ -2529,6 +2530,7 @@ function renderView(){
   if(ui.processInbox) return renderProcessInbox();
   switch(ui.view){
     case 'dashboard': return renderLifeDashboard();
+    case 'today-focus': return renderTodayFocusView();
     case 'weekly-review': return renderWeeklyReview();
     case 'portfolio-review': return renderPortfolioReview();
     case 'inbox': return renderInboxView();
@@ -2569,6 +2571,21 @@ function scheduleMidnightRollover(){
   }, next-new Date());
 }
 
+function renderTodayFocusView(){
+  const esc=value=>String(value==null?'':value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const entries=focusList().filter(entry=>!entry.done);
+  const rows=entries.map(entry=>{
+    const title=esc(entry.title);
+    let complete='';
+    if(entry.kind==='task'&&entry.item) complete='<button class="check" data-action="complete" data-id="'+esc(entry.item.id)+'" title="Mark completed">'+checkSvg()+'</button>';
+    else if(entry.kind==='milestone'&&entry.project&&entry.sub) complete='<button class="check" data-action="toggle-subtask" data-id="'+esc(entry.project.id)+'" data-sub="'+esc(entry.sub.id)+'" title="Mark completed">'+checkSvg()+'</button>';
+    else if(entry.kind==='story'&&entry.project&&entry.story) complete='<button class="check" data-action="finish-story" data-id="'+esc(entry.project.id)+'" data-story="'+esc(entry.story.id)+'" title="Mark completed">'+checkSvg()+'</button>';
+    const context=entry.project?esc(entry.project.title)+' · '+esc(entry.category||'Unfiled'):esc(entry.category||'Unfiled');
+    return '<div class="focus-detail-row">'+complete+'<div class="item-main"><div class="item-title">'+title+'</div><div class="item-meta">'+context+'</div></div>'+pinButton(entry.ref)+'</div>';
+  }).join('');
+  return '<div class="view"><div class="view-head"><div><div class="view-title">Today’s Focus</div><div class="view-sub">All pinned tasks and project steps. Unpin or complete them directly from this list.</div></div><button class="btn" data-action="nav" data-view="dashboard">← Dashboard</button></div><section class="card">'+(entries.length?rows:'<div class="empty">Nothing pinned for today. Pin tasks or project steps from their lists.</div>')+'</section></div>';
+}
+
 function renderLifeDashboard(){
   const today=todayISO(), weekEnd=fmtISO(addDays(new Date(),7));
   const esc=value=>String(value==null?'':value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -2576,29 +2593,29 @@ function renderLifeDashboard(){
   const actions=active.filter(it=>it.type==='task'||it.type==='milestone');
   const overdue=actions.filter(it=>it.dueDate&&it.dueDate<today).sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
   const upcoming=actions.filter(it=>it.dueDate&&it.dueDate>=today&&it.dueDate<=weekEnd).sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
-  const focus=focusList().filter(entry=>!entry.done).slice(0,3);
-  const attention=projects().filter(p=>p.status!=='done'&&p.status!=='archived'&&inactiveProjects.indexOf(p.id)===-1)
-    .map(p=>({p,st:projectStats(p)})).filter(x=>x.st&&['overdue','behind','risk','stalled','noplan'].includes(x.st.health))
-    .sort((a,b)=>HEALTH_ORDER.indexOf(a.st.health)-HEALTH_ORDER.indexOf(b.st.health)).slice(0,5);
+  const focus=focusList().filter(entry=>!entry.done);
+  const attention=projects().filter(p=>p.status!=='done'&&p.status!=='archived'&&inactiveProjects.indexOf(p.id)===-1).map(p=>({p,st:projectStats(p)})).filter(x=>x.st&&['overdue','behind','risk','stalled','noplan'].includes(x.st.health)).sort((a,b)=>HEALTH_ORDER.indexOf(a.st.health)-HEALTH_ORDER.indexOf(b.st.health)).slice(0,5);
   const dateLabel=value=>value?new Date(value+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}):'';
-  const itemRows=(arr,empty)=>arr.length?arr.slice(0,5).map(it=>'<button class="pick-row" style="width:100%;text-align:left" data-action="dashboard-open-item" data-id="'+esc(it.id)+'"><span style="flex:1;min-width:0"><strong>'+esc(it.title)+'</strong><span class="item-meta">'+esc(it.category||'Unfiled')+' · '+esc(dateLabel(it.dueDate))+'</span></span><span aria-hidden="true">›</span></button>').join(''):'<div class="view-sub" style="padding:10px 0">'+empty+'</div>';
-  return '<div class="view">'+
-    '<div class="view-head"><div><div class="view-title">My Dashboard</div><div class="view-sub">'+new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+'</div></div></div>'+
+  const itemRows=arr=>arr.slice(0,5).map(it=>'<button class="pick-row" style="width:100%;text-align:left" data-action="dashboard-open-item" data-id="'+esc(it.id)+'"><span style="flex:1;min-width:0"><strong>'+esc(it.title)+'</strong><span class="item-meta">'+esc(it.category||'Unfiled')+' · '+esc(dateLabel(it.dueDate))+'</span></span><span>›</span></button>').join('');
+  const openByArea={};
+  active.filter(it=>it.type==='task'||it.type==='project').forEach(it=>{const key=it.category||'Inbox';openByArea[key]=(openByArea[key]||0)+1;});
+  const areas=Object.entries(openByArea).sort((a,b)=>b[1]-a[1]).slice(0,6), maxArea=Math.max(1,...areas.map(x=>x[1]));
+  const areaChart=areas.length?areas.map(([name,n])=>'<div class="dashboard-chart-row"><span class="dashboard-chart-label">'+esc(name)+'</span><div class="dashboard-chart-track"><div class="dashboard-chart-fill" style="width:'+Math.round(n/maxArea*100)+'%"></div></div><span class="dashboard-chart-value">'+n+'</span></div>').join(''):'<div class="view-sub">No open commitments to chart yet.</div>';
+  const days=Array.from({length:7},(_,i)=>addDays(new Date(),i-6));
+  const daily=days.map(d=>{const key=fmtISO(d);return {label:d.toLocaleDateString(undefined,{weekday:'short'}),count:completedItems().filter(it=>it.completedAt&&it.completedAt.slice(0,10)===key).length};});
+  const maxDone=Math.max(1,...daily.map(x=>x.count));
+  const weekChart='<div class="dashboard-week-bars">'+daily.map(x=>'<div class="dashboard-week-day"><div class="dashboard-week-bar" style="height:'+Math.max(3,Math.round(x.count/maxDone*100))+'px" title="'+x.count+' completed"></div><span>'+x.label+'</span></div>').join('')+'</div>';
+  const completedWeek=daily.reduce((n,x)=>n+x.count,0);
+  return '<div class="view dashboard-view"><div class="view-head"><div><div class="view-title">My Life Dashboard</div><div class="view-sub">'+new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+'</div></div></div>'+
     '<div class="capture"><input id="dashboard-capture" aria-label="Quick capture" placeholder="Capture a task, idea or reminder…" autocomplete="off"/><button class="btn btn-primary" type="button" data-action="dashboard-capture">＋ Capture</button></div>'+
-    '<div class="grid-two" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px">'+
-    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Today’s focus</div><span class="view-sub">Up to 3 items</span></div>'+
-    (focus.length?focus.map((entry,i)=>{const targetId=entry.kind==='task'&&entry.item?entry.item.id:entry.project&&entry.project.id;const action=entry.kind==='task'?'open-item':'open-project-report';return '<div class="focus-card" style="margin:8px 0"><div class="focus-num">'+(i+1)+'</div><div class="item-main"><button class="clickable-title" data-action="'+action+'" data-id="'+esc(targetId||'')+'">'+esc(entry.title)+'</button><div class="item-meta">'+esc(entry.category||'Unfiled')+'</div></div></div>';}).join(''):'<div class="view-sub" style="padding:10px 0">Nothing selected for today. Pin a task from a project or task list.</div>')+'</section>'+
-    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Due and overdue</div><span class="chip">'+(overdue.length+upcoming.length)+'</span></div>'+
-    (overdue.length?'<div class="view-sub" style="color:var(--c-danger);font-weight:700;margin:8px 0 4px">Overdue · '+overdue.length+'</div>'+itemRows(overdue,''):'')+
-    (upcoming.length?'<div class="view-sub" style="margin:10px 0 4px">Next 7 days · '+upcoming.length+'</div>'+itemRows(upcoming,''):'')+
-    (!overdue.length&&!upcoming.length?'<div class="view-sub" style="padding:10px 0">Nothing overdue or due in the next seven days.</div>':'')+'</section>'+
-    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Projects needing attention</div><a class="btn btn-sm" href="#" data-action="nav" data-view="projects">All projects</a></div>'+
-    (attention.length?attention.map(x=>'<div class="pipeline-row"><div class="item-main"><button class="clickable-title" data-action="open-project-report" data-id="'+esc(x.p.id)+'">'+esc(x.p.title)+'</button><div class="item-meta">'+esc(HEALTH_META[x.st.health]?.label||x.st.health)+' · '+(x.st.pct==null?'Unmeasured':x.st.pct+'%')+'</div></div></div>').join(''):'<div class="view-sub" style="padding:10px 0">No active projects currently flagged for attention.</div>')+'</section>'+
-    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Recently completed</div><a class="btn btn-sm" href="#" data-action="nav" data-view="reports">Reports</a></div>'+
-    '<div class="view-sub">'+completedItems().filter(it=>it.completedAt&&it.completedAt.slice(0,10)>=fmtISO(addDays(new Date(),-6))).length+' items completed in the last 7 days.</div></section>'+
-    '</div></div>';
+    '<div class="dashboard-stat-grid"><div class="dashboard-stat"><div class="n">'+openTasks().length+'</div><div class="k">Open tasks</div></div><div class="dashboard-stat"><div class="n">'+projects().filter(p=>p.status!=='done'&&p.status!=='archived'&&inactiveProjects.indexOf(p.id)===-1).length+'</div><div class="k">Active projects</div></div><div class="dashboard-stat"><div class="n">'+overdue.length+'</div><div class="k">Overdue actions</div></div><div class="dashboard-stat"><div class="n">'+completedWeek+'</div><div class="k">Completed · 7 days</div></div></div>'+
+    '<div class="dashboard-grid"><section class="card dashboard-panel"><div class="pipeline-head"><button class="dashboard-focus-link" data-action="nav" data-view="today-focus">Today’s focus →</button><button class="btn btn-sm" data-action="nav" data-view="today-focus">View all · '+focus.length+'</button></div>'+
+    (focus.length?focus.slice(0,3).map((entry,i)=>'<div class="focus-card" style="margin:8px 0"><div class="focus-num">'+(i+1)+'</div><div class="item-main"><div class="item-title">'+esc(entry.title)+'</div><div class="item-meta">'+esc(entry.category||'Unfiled')+'</div></div>'+pinButton(entry.ref)+'</div>').join(''):'<div class="view-sub" style="padding:10px 0">Nothing pinned for today. Pin tasks from your lists to bring them here.</div>')+'</section>'+
+    '<section class="card dashboard-panel"><div class="pipeline-head"><div class="pipeline-title">Open commitments by life area</div></div><div class="dashboard-chart-list">'+areaChart+'</div></section>'+
+    '<section class="card dashboard-panel"><div class="pipeline-head"><div class="pipeline-title">Completed work · last 7 days</div><span class="chip">'+completedWeek+'</span></div>'+weekChart+'</section>'+
+    '<section class="card dashboard-panel"><div class="pipeline-head"><div class="pipeline-title">Due and overdue</div><span class="chip">'+(overdue.length+upcoming.length)+'</span></div>'+(overdue.length?'<div class="view-sub" style="color:var(--c-danger);font-weight:700;margin:8px 0 4px">Overdue · '+overdue.length+'</div>'+itemRows(overdue):'')+(upcoming.length?'<div class="view-sub" style="margin:10px 0 4px">Next 7 days · '+upcoming.length+'</div>'+itemRows(upcoming):'')+(!overdue.length&&!upcoming.length?'<div class="view-sub" style="padding:10px 0">Nothing overdue or due in the next seven days.</div>':'')+'</section>'+
+    '<section class="card dashboard-panel"><div class="pipeline-head"><div class="pipeline-title">Projects needing attention</div><a class="btn btn-sm" href="#" data-action="nav" data-view="projects">All projects</a></div>'+(attention.length?attention.map(x=>'<div class="pipeline-row"><div class="item-main"><button class="clickable-title" data-action="open-project-report" data-id="'+esc(x.p.id)+'">'+esc(x.p.title)+'</button><div class="item-meta">'+esc(HEALTH_META[x.st.health]?.label||x.st.health)+' · '+(x.st.pct==null?'Unmeasured':x.st.pct+'%')+'</div></div></div>').join(''):'<div class="view-sub" style="padding:10px 0">No active projects currently flagged for attention.</div>')+'</section></div></div>';
 }
-
 
 /* ---------- PRIORITIZATION REGISTRY ---------- */
 const EISENHOWER_QUADRANTS = {
