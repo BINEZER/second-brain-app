@@ -493,8 +493,9 @@ reset();
                    startDate: d(-40), dueDate: d(-2), budget: 100, actualCost: 80 });
   won.subtasks = [{id:'w1',title:'a',done:true,effort:'L',doneAt:iso(now-6*DAY),xpAwarded:true},
                   {id:'w2',title:'b',done:true,effort:'S',doneAt:iso(now-5*DAY),xpAwarded:true}];
-  const late = mk({ title:'Late one', status:'done', completedAt: iso(now-40*DAY),
+  const late = mk({ title:'Late one', status:'done', completedAt: iso(now-3*DAY),
                     startDate: d(-40), dueDate: d(-10), budget: 100, actualCost: 150 });
+  const oldWin = mk({ title:'Old win', status:'done', completedAt: iso(now-40*DAY), startDate: d(-60), dueDate: d(-45) });
   const running = mk({ title:'Still going', startDate: d(-20) });
   running.subtasks = [{id:'r1',title:'a',done:true,effort:'M',doneAt:iso(now-2*DAY),xpAwarded:true},
                       {id:'r2',title:'b',done:false,effort:'M',doneAt:null,xpAwarded:false}];
@@ -513,7 +514,7 @@ reset();
   eq('  but its closed steps still count as movement', w.advanced.length, 1);
   eq('  and towards the headline', w.steps, 3);
   // The window matters: a win from last year is not this week's win.
-  eq('a narrow window excludes older wins', __in('winsData')('week').delivered.length, 0);
+  eq('a narrow window excludes older wins', __in('winsData')('week').delivered.some(x=>x.p.id===oldWin.id), false);
   ok('months are reported for a year', __in('winsByMonth')().length === 12);
 })();
 
