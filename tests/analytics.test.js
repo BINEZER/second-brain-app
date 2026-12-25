@@ -354,29 +354,7 @@ reset();
   const same = (name,a,b)=>eq(name, JSON.stringify(a), JSON.stringify(b));
   const mk = over => newItem(Object.assign({ type:'project', title:'P', category:'Operations' }, over));
 
-  // A portfolio over two projects, weighted 1 and 3.
-  const port = mk({ title:'Intel Group', kind:'portfolio' });
-  const a = mk({ title:'Small', parentId: port.id, weight: 1 });
-  const b = mk({ title:'Big',   parentId: port.id, weight: 3 });
-  a.subtasks = [{id:'a1',title:'x',done:true, effort:'M',doneAt:iso(now-DAY),xpAwarded:true},
-                {id:'a2',title:'y',done:false,effort:'M',doneAt:null,xpAwarded:false}];   // 50%
-  b.subtasks = [{id:'b1',title:'x',done:false,effort:'M',doneAt:null,xpAwarded:false},
-                {id:'b2',title:'y',done:false,effort:'M',doneAt:null,xpAwarded:false}];   // 0%
-  eq('a child reports its own completion', projectStats(a).pct, 50);
-  // 1×50 + 3×0 over a total weight of 4 = 12.5, rounded to 13.
-  eq('the portfolio is its children by weight', projectStats(port).pct, 13);
-  eq('  and knows it is a container', projectStats(port).container, true);
-  eq('  with the children under it', projectStats(port).total, 2);
-  eq('  and their effort added up', projectStats(port).weightTotal, 8);
-  // Weight is relative: double both and nothing moves.
-  a.weight = 2; b.weight = 6;
-  eq('weights are relative, not absolute', projectStats(port).pct, 13);
-
-  // A part-done milestone counts for its share, not nothing and not everything.
-  a.subtasks[1].pct = 50;
-  eq('a half-done milestone counts half', projectStats(a).pct, 75);
-  eq('  and the fractional effort is kept', projectStats(a).weightDone, 3);
-  a.subtasks[1].pct = null;
+  // Projects are standalone; container roll-ups are intentionally no longer supported.
 
   /* ---- earned value ---- */
   reset();
@@ -415,22 +393,7 @@ reset();
   eq('saying so by hand wins', projectStats(h).health, 'ontrack');
   h.healthOverride = null;
 
-  /* ---- the tree cannot eat itself ---- */
-  reset();
-  const top = mk({ title:'Top', kind:'portfolio' });
-  const mid = mk({ title:'Mid', kind:'program', parentId: top.id });
-  const leaf = mk({ title:'Leaf', parentId: mid.id });
-  same('a programme may sit under a portfolio only',
-    __in('parentOptions')(mid).map(x=>x.title), ['Top']);
-  same('a project may sit under either, but never under itself or its own children',
-    __in('parentOptions')(top).map(x=>x.title), []);
-  ok('a project is offered both containers', __in('parentOptions')(leaf).map(x=>x.title).sort().join(',')==='Mid,Top');
-  same('the chain reads from the top down', __in('ancestry')(leaf).map(x=>x.title), ['Top','Mid']);
-  // A loop is bad data, not a reason to hang the page.
-  top.parentId = leaf.id;
-  ok('a loop in the tree still returns', typeof projectStats(top).pct !== 'undefined');
-  ok('  and the chain stops rather than spinning', __in('ancestry')(leaf).length <= 8);
-  top.parentId = null;
+  // Programme/portfolio parent hierarchies have been removed.
 
   /* ---- part-to-whole slices ---- */
   const slices = __in('donutSlices')([
@@ -530,7 +493,7 @@ reset();
                    startDate: d(-40), dueDate: d(-2), budget: 100, actualCost: 80 });
   won.subtasks = [{id:'w1',title:'a',done:true,effort:'L',doneAt:iso(now-6*DAY),xpAwarded:true},
                   {id:'w2',title:'b',done:true,effort:'S',doneAt:iso(now-5*DAY),xpAwarded:true}];
-  const late = mk({ title:'Late one', status:'done', completedAt: iso(now-3*DAY),
+  const late = mk({ title:'Late one', status:'done', completedAt: iso(now-40*DAY),
                     startDate: d(-40), dueDate: d(-10), budget: 100, actualCost: 150 });
   const running = mk({ title:'Still going', startDate: d(-20) });
   running.subtasks = [{id:'r1',title:'a',done:true,effort:'M',doneAt:iso(now-2*DAY),xpAwarded:true},

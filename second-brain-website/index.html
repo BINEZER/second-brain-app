@@ -532,7 +532,8 @@
         .nav-item{padding:12px 10px}
         .modal-actions .btn,.triage-actions .btn{min-height:44px}
       }
-    </style>
+    .dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:14px}.dashboard-panel{min-width:0}.dashboard-focus-link{border:0;background:none;padding:0;color:var(--c-text);font:inherit;font-weight:650;cursor:pointer}.dashboard-focus-link:hover{color:var(--c-focus)}.dashboard-stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:0 0 16px}.dashboard-stat{padding:14px 16px;border:1px solid var(--c-border);border-radius:var(--radius-lg);background:var(--c-surface)}.dashboard-stat .n{font:700 25px 'Space Grotesk',sans-serif;color:var(--c-text)}.dashboard-stat .k{font-size:11px;color:var(--c-text-muted);margin-top:3px}.dashboard-chart-list{display:flex;flex-direction:column;gap:12px}.dashboard-chart-row{display:grid;grid-template-columns:minmax(78px,112px) minmax(0,1fr) 28px;align-items:center;gap:10px}.dashboard-chart-label{font-size:12px;color:var(--c-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dashboard-chart-track{height:9px;background:var(--c-surface-alt);border-radius:99px;overflow:hidden}.dashboard-chart-fill{height:100%;border-radius:99px;background:var(--c-focus);min-width:2px}.dashboard-chart-value{font:600 11px 'JetBrains Mono',monospace;color:var(--c-text-muted);text-align:right}.dashboard-week-bars{display:flex;align-items:flex-end;gap:10px;height:128px;padding-top:8px}.dashboard-week-day{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;height:100%;min-width:0}.dashboard-week-bar{width:min(100%,28px);min-height:3px;border-radius:6px 6px 2px 2px;background:var(--c-info)}.dashboard-week-day span{font-size:10px;color:var(--c-text-muted)}.focus-detail-row{display:flex;align-items:center;gap:12px;padding:13px 0;border-top:1px solid var(--c-border)}.focus-detail-row:first-child{border-top:0}.focus-detail-row .item-main{min-width:0;flex:1}.focus-detail-row .check,.focus-detail-row .pin-btn{flex-shrink:0}@media(max-width:520px){.dashboard-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-chart-row{grid-template-columns:80px minmax(0,1fr) 24px}}
+</style>
   </head>
   <body>
     <div id="app"></div>
@@ -924,8 +925,10 @@ function loadRoot(){
     if(it.type==='project'){
       // Everything below is optional depth: a project that never uses it is
       // exactly the project it was before these existed.
-      if(!PROJECT_KINDS[it.kind]) it.kind = 'project';
-      if(it.parentId===undefined) it.parentId = null;
+      // Flatten legacy programme/portfolio records into ordinary standalone projects.
+      // Keep every record and all of its milestones, tasks, risks, budgets and history.
+      it.kind = 'project';
+      it.parentId = null;
       if(!(it.weight>0)) it.weight = 1;                   // relative share among its siblings
       it.budget = (typeof it.budget==='number' && it.budget>=0) ? it.budget : null;
       it.actualCost = (typeof it.actualCost==='number' && it.actualCost>=0) ? it.actualCost : null;
@@ -1798,9 +1801,9 @@ function projectUnits(p){
    answers for three shapes: a project (its own milestones), and a programme or
    portfolio (its children, by weight). Callers never need to know which.
    ========================================================= */
-function isContainerKind(p){ return p && (p.kind==='program' || p.kind==='portfolio'); }
-function childProjects(p){ return projects().filter(c=>c.parentId===p.id); }
-function parentOf(p){ return p && p.parentId ? byId(p.parentId) : null; }
+function isContainerKind(p){ return false; }
+function childProjects(p){ return []; }
+function parentOf(p){ return null; }
 /* The chain from the top down to this item, for a breadcrumb. Depth-capped: a
    parent loop would otherwise hang the render rather than show a bad tree. */
 function ancestry(p){
@@ -2529,8 +2532,8 @@ function renderView(){
   if(ui.processInbox) return renderProcessInbox();
   switch(ui.view){
     case 'dashboard': return renderLifeDashboard();
+    case 'today-focus': return renderTodayFocusView();
     case 'weekly-review': return renderWeeklyReview();
-    case 'portfolio-review': return renderPortfolioReview();
     case 'inbox': return renderInboxView();
     case 'projects': return renderProjectsView();
     
@@ -2569,6 +2572,21 @@ function scheduleMidnightRollover(){
   }, next-new Date());
 }
 
+function renderTodayFocusView(){
+  const esc=value=>String(value==null?'':value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const entries=focusList().filter(entry=>!entry.done);
+  const rows=entries.map(entry=>{
+    const title=esc(entry.title);
+    let complete='';
+    if(entry.kind==='task'&&entry.item) complete='<button class="check" data-action="complete" data-id="'+esc(entry.item.id)+'" title="Mark completed">'+checkSvg()+'</button>';
+    else if(entry.kind==='milestone'&&entry.project&&entry.sub) complete='<button class="check" data-action="toggle-subtask" data-id="'+esc(entry.project.id)+'" data-sub="'+esc(entry.sub.id)+'" title="Mark completed">'+checkSvg()+'</button>';
+    else if(entry.kind==='story'&&entry.project&&entry.story) complete='<button class="check" data-action="finish-story" data-id="'+esc(entry.project.id)+'" data-story="'+esc(entry.story.id)+'" title="Mark completed">'+checkSvg()+'</button>';
+    const context=entry.project?esc(entry.project.title)+' · '+esc(entry.category||'Unfiled'):esc(entry.category||'Unfiled');
+    return '<div class="focus-detail-row">'+complete+'<div class="item-main"><div class="item-title">'+title+'</div><div class="item-meta">'+context+'</div></div>'+pinButton(entry.ref)+'</div>';
+  }).join('');
+  return '<div class="view"><div class="view-head"><div><div class="view-title">Today’s Focus</div><div class="view-sub">All pinned tasks and project steps. Unpin or complete them directly from this list.</div></div><button class="btn" data-action="nav" data-view="dashboard">← Dashboard</button></div><section class="card">'+(entries.length?rows:'<div class="empty">Nothing pinned for today. Pin tasks or project steps from their lists.</div>')+'</section></div>';
+}
+
 function renderLifeDashboard(){
   const today=todayISO(), weekEnd=fmtISO(addDays(new Date(),7));
   const esc=value=>String(value==null?'':value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -2576,29 +2594,29 @@ function renderLifeDashboard(){
   const actions=active.filter(it=>it.type==='task'||it.type==='milestone');
   const overdue=actions.filter(it=>it.dueDate&&it.dueDate<today).sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
   const upcoming=actions.filter(it=>it.dueDate&&it.dueDate>=today&&it.dueDate<=weekEnd).sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
-  const focus=focusList().filter(entry=>!entry.done).slice(0,3);
-  const attention=projects().filter(p=>p.status!=='done'&&p.status!=='archived'&&inactiveProjects.indexOf(p.id)===-1)
-    .map(p=>({p,st:projectStats(p)})).filter(x=>x.st&&['overdue','behind','risk','stalled','noplan'].includes(x.st.health))
-    .sort((a,b)=>HEALTH_ORDER.indexOf(a.st.health)-HEALTH_ORDER.indexOf(b.st.health)).slice(0,5);
+  const focus=focusList().filter(entry=>!entry.done);
+  const attention=projects().filter(p=>p.status!=='done'&&p.status!=='archived'&&inactiveProjects.indexOf(p.id)===-1).map(p=>({p,st:projectStats(p)})).filter(x=>x.st&&['overdue','behind','risk','stalled','noplan'].includes(x.st.health)).sort((a,b)=>HEALTH_ORDER.indexOf(a.st.health)-HEALTH_ORDER.indexOf(b.st.health)).slice(0,5);
   const dateLabel=value=>value?new Date(value+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}):'';
-  const itemRows=(arr,empty)=>arr.length?arr.slice(0,5).map(it=>'<button class="pick-row" style="width:100%;text-align:left" data-action="dashboard-open-item" data-id="'+esc(it.id)+'"><span style="flex:1;min-width:0"><strong>'+esc(it.title)+'</strong><span class="item-meta">'+esc(it.category||'Unfiled')+' · '+esc(dateLabel(it.dueDate))+'</span></span><span aria-hidden="true">›</span></button>').join(''):'<div class="view-sub" style="padding:10px 0">'+empty+'</div>';
-  return '<div class="view">'+
-    '<div class="view-head"><div><div class="view-title">My Dashboard</div><div class="view-sub">'+new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+'</div></div></div>'+
+  const itemRows=arr=>arr.slice(0,5).map(it=>'<button class="pick-row" style="width:100%;text-align:left" data-action="dashboard-open-item" data-id="'+esc(it.id)+'"><span style="flex:1;min-width:0"><strong>'+esc(it.title)+'</strong><span class="item-meta">'+esc(it.category||'Unfiled')+' · '+esc(dateLabel(it.dueDate))+'</span></span><span>›</span></button>').join('');
+  const openByArea={};
+  active.filter(it=>it.type==='task'||it.type==='project').forEach(it=>{const key=it.category||'Inbox';openByArea[key]=(openByArea[key]||0)+1;});
+  const areas=Object.entries(openByArea).sort((a,b)=>b[1]-a[1]).slice(0,6), maxArea=Math.max(1,...areas.map(x=>x[1]));
+  const areaChart=areas.length?areas.map(([name,n])=>'<div class="dashboard-chart-row"><span class="dashboard-chart-label">'+esc(name)+'</span><div class="dashboard-chart-track"><div class="dashboard-chart-fill" style="width:'+Math.round(n/maxArea*100)+'%"></div></div><span class="dashboard-chart-value">'+n+'</span></div>').join(''):'<div class="view-sub">No open commitments to chart yet.</div>';
+  const days=Array.from({length:7},(_,i)=>addDays(new Date(),i-6));
+  const daily=days.map(d=>{const key=fmtISO(d);return {label:d.toLocaleDateString(undefined,{weekday:'short'}),count:completedItems().filter(it=>it.completedAt&&it.completedAt.slice(0,10)===key).length};});
+  const maxDone=Math.max(1,...daily.map(x=>x.count));
+  const weekChart='<div class="dashboard-week-bars">'+daily.map(x=>'<div class="dashboard-week-day"><div class="dashboard-week-bar" style="height:'+Math.max(3,Math.round(x.count/maxDone*100))+'px" title="'+x.count+' completed"></div><span>'+x.label+'</span></div>').join('')+'</div>';
+  const completedWeek=daily.reduce((n,x)=>n+x.count,0);
+  return '<div class="view dashboard-view"><div class="view-head"><div><div class="view-title">My Life Dashboard</div><div class="view-sub">'+new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+'</div></div></div>'+
     '<div class="capture"><input id="dashboard-capture" aria-label="Quick capture" placeholder="Capture a task, idea or reminder…" autocomplete="off"/><button class="btn btn-primary" type="button" data-action="dashboard-capture">＋ Capture</button></div>'+
-    '<div class="grid-two" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px">'+
-    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Today’s focus</div><span class="view-sub">Up to 3 items</span></div>'+
-    (focus.length?focus.map((entry,i)=>{const targetId=entry.kind==='task'&&entry.item?entry.item.id:entry.project&&entry.project.id;const action=entry.kind==='task'?'open-item':'open-project-report';return '<div class="focus-card" style="margin:8px 0"><div class="focus-num">'+(i+1)+'</div><div class="item-main"><button class="clickable-title" data-action="'+action+'" data-id="'+esc(targetId||'')+'">'+esc(entry.title)+'</button><div class="item-meta">'+esc(entry.category||'Unfiled')+'</div></div></div>';}).join(''):'<div class="view-sub" style="padding:10px 0">Nothing selected for today. Pin a task from a project or task list.</div>')+'</section>'+
-    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Due and overdue</div><span class="chip">'+(overdue.length+upcoming.length)+'</span></div>'+
-    (overdue.length?'<div class="view-sub" style="color:var(--c-danger);font-weight:700;margin:8px 0 4px">Overdue · '+overdue.length+'</div>'+itemRows(overdue,''):'')+
-    (upcoming.length?'<div class="view-sub" style="margin:10px 0 4px">Next 7 days · '+upcoming.length+'</div>'+itemRows(upcoming,''):'')+
-    (!overdue.length&&!upcoming.length?'<div class="view-sub" style="padding:10px 0">Nothing overdue or due in the next seven days.</div>':'')+'</section>'+
-    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Projects needing attention</div><a class="btn btn-sm" href="#" data-action="nav" data-view="projects">All projects</a></div>'+
-    (attention.length?attention.map(x=>'<div class="pipeline-row"><div class="item-main"><button class="clickable-title" data-action="open-project-report" data-id="'+esc(x.p.id)+'">'+esc(x.p.title)+'</button><div class="item-meta">'+esc(HEALTH_META[x.st.health]?.label||x.st.health)+' · '+(x.st.pct==null?'Unmeasured':x.st.pct+'%')+'</div></div></div>').join(''):'<div class="view-sub" style="padding:10px 0">No active projects currently flagged for attention.</div>')+'</section>'+
-    '<section class="card"><div class="pipeline-head"><div class="pipeline-title">Recently completed</div><a class="btn btn-sm" href="#" data-action="nav" data-view="reports">Reports</a></div>'+
-    '<div class="view-sub">'+completedItems().filter(it=>it.completedAt&&it.completedAt.slice(0,10)>=fmtISO(addDays(new Date(),-6))).length+' items completed in the last 7 days.</div></section>'+
-    '</div></div>';
+    '<div class="dashboard-stat-grid"><div class="dashboard-stat"><div class="n">'+openTasks().length+'</div><div class="k">Open tasks</div></div><div class="dashboard-stat"><div class="n">'+projects().filter(p=>p.status!=='done'&&p.status!=='archived'&&inactiveProjects.indexOf(p.id)===-1).length+'</div><div class="k">Active projects</div></div><div class="dashboard-stat"><div class="n">'+overdue.length+'</div><div class="k">Overdue actions</div></div><div class="dashboard-stat"><div class="n">'+completedWeek+'</div><div class="k">Completed · 7 days</div></div></div>'+
+    '<div class="dashboard-grid"><section class="card dashboard-panel"><div class="pipeline-head"><button class="dashboard-focus-link" data-action="nav" data-view="today-focus">Today’s focus →</button><button class="btn btn-sm" data-action="nav" data-view="today-focus">View all · '+focus.length+'</button></div>'+
+    (focus.length?focus.slice(0,3).map((entry,i)=>'<div class="focus-card" style="margin:8px 0"><div class="focus-num">'+(i+1)+'</div><div class="item-main"><div class="item-title">'+esc(entry.title)+'</div><div class="item-meta">'+esc(entry.category||'Unfiled')+'</div></div>'+pinButton(entry.ref)+'</div>').join(''):'<div class="view-sub" style="padding:10px 0">Nothing pinned for today. Pin tasks from your lists to bring them here.</div>')+'</section>'+
+    '<section class="card dashboard-panel"><div class="pipeline-head"><div class="pipeline-title">Open commitments by life area</div></div><div class="dashboard-chart-list">'+areaChart+'</div></section>'+
+    '<section class="card dashboard-panel"><div class="pipeline-head"><div class="pipeline-title">Completed work · last 7 days</div><span class="chip">'+completedWeek+'</span></div>'+weekChart+'</section>'+
+    '<section class="card dashboard-panel"><div class="pipeline-head"><div class="pipeline-title">Due and overdue</div><span class="chip">'+(overdue.length+upcoming.length)+'</span></div>'+(overdue.length?'<div class="view-sub" style="color:var(--c-danger);font-weight:700;margin:8px 0 4px">Overdue · '+overdue.length+'</div>'+itemRows(overdue):'')+(upcoming.length?'<div class="view-sub" style="margin:10px 0 4px">Next 7 days · '+upcoming.length+'</div>'+itemRows(upcoming):'')+(!overdue.length&&!upcoming.length?'<div class="view-sub" style="padding:10px 0">Nothing overdue or due in the next seven days.</div>':'')+'</section>'+
+    '<section class="card dashboard-panel"><div class="pipeline-head"><div class="pipeline-title">Projects needing attention</div><a class="btn btn-sm" href="#" data-action="nav" data-view="projects">All projects</a></div>'+(attention.length?attention.map(x=>'<div class="pipeline-row"><div class="item-main"><button class="clickable-title" data-action="open-project-report" data-id="'+esc(x.p.id)+'">'+esc(x.p.title)+'</button><div class="item-meta">'+esc(HEALTH_META[x.st.health]?.label||x.st.health)+' · '+(x.st.pct==null?'Unmeasured':x.st.pct+'%')+'</div></div></div>').join(''):'<div class="view-sub" style="padding:10px 0">No active projects currently flagged for attention.</div>')+'</section></div></div>';
 }
-
 
 /* ---------- PRIORITIZATION REGISTRY ---------- */
 const EISENHOWER_QUADRANTS = {
@@ -2696,22 +2714,6 @@ function renderWeeklyReview(){
     panel('5. Is my workload aligned with my priorities?','<div class="view-sub">Open commitments are counted by life area on the dashboard. This is a task-count proxy, not a measurement of effort or available capacity.</div><button class="btn" data-action="nav" data-view="dashboard">Review workload by area</button>') +
     panel('6. What is the next action for each active project?','<div class="view-sub">Review the next open milestone or task under each project. Projects with no clear next step should be clarified, paused or archived.</div>'+(activeProjects.length?activeProjects.slice(0,30).map(p=>{const next=(p.subtasks||[]).find(st=>!st.done);return '<div class="pipeline-row"><div class="item-main"><b>'+esc(p.title)+'</b><div class="item-meta">'+esc(next?next.title:'No open milestone recorded — define the next action')+'</div></div><button class="btn btn-sm" data-action="dashboard-open-item" data-id="'+esc(p.id)+'">Open</button></div>';}).join(''):'<div class="view-sub" style="padding-top:8px">No active projects.</div>')) +
     '<div class="view-sub">This page assembles a review from live records; it does not automatically change priorities or commitments.</div></div>';
-}
-
-function renderPortfolioReview(){
-  const active = items().filter(it=>it.status!=='done' && it.status!=='archived');
-  const projectsActive = projects().filter(p=>inactiveProjects.indexOf(p.id)===-1 && p.status!=='done' && p.status!=='archived');
-  const areas = state.state.lifeAreas || [];
-  const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-  const areaRows = ['Inbox',...areas.map(a=>a.name)].map(name=>({name,items:active.filter(it=>it.category===name),projects:projectsActive.filter(p=>p.category===name)}));
-  return '<div class="view"><div class="view-head"><div><div class="view-title">Portfolio Review</div><div class="view-sub">Check whether your commitments still deserve the time, money and attention they require.</div></div><button class="btn" data-action="nav" data-view="dashboard">← Dashboard</button></div>' +
-    '<div class="rollup-grid"><div class="rollup-tile"><div class="v">'+projectsActive.length+'</div><div class="k">Active portfolio items</div></div><div class="rollup-tile"><div class="v">'+active.length+'</div><div class="k">Open commitments</div></div><div class="rollup-tile"><div class="v">'+areas.filter(a=>areaRows.find(x=>x.name===a.name).items.length===0).length+'</div><div class="k">Life areas with no open items</div></div></div>' +
-    '<section class="card" style="margin:14px 0"><div class="pipeline-title">1. Which areas of life are being neglected?</div><div class="view-sub" style="margin:8px 0">Open-item counts show recorded commitments only. Zero items does not prove an area is neglected or well cared for.</div>' +
-    areaRows.map(x=>'<div class="pipeline-row"><div class="item-main"><b>'+esc(x.name)+'</b><div class="item-meta">'+x.projects.length+' active portfolio item'+(x.projects.length===1?'':'s')+'</div></div><span class="chip">'+x.items.length+' open</span></div>').join('')+'</section>' +
-    '<section class="card" style="margin-bottom:14px"><div class="pipeline-title">2. Which programmes and projects justify continued effort?</div><div class="view-sub" style="margin:8px 0">Use health, value, strategic fit, and cost to decide whether to continue, reshape, pause or stop. The app cannot infer business or personal value from task counts alone.</div>' +
-    (projectsActive.length?projectsActive.map(p=>{const st=projectStats(p);return '<div class="pipeline-row"><div class="item-main"><b>'+esc(p.title)+'</b><div class="item-meta">'+esc(p.category||'Unfiled')+' · '+esc(HEALTH_META[st.health]?.label||st.health)+'</div></div><button class="btn btn-sm" data-action="dashboard-open-item" data-id="'+esc(p.id)+'">Review</button></div>';}).join(''):'<div class="view-sub">No active projects.</div>')+'</section>' +
-    '<section class="card" style="margin-bottom:14px"><div class="pipeline-title">3. Are commitments exceeding available time or money?</div><div class="view-sub" style="margin:8px 0">Not enough data to assess capacity: available hours, estimated effort and committed budgets are not consistently recorded as comparable portfolio-wide values.</div><ul style="padding-left:20px"><li>Estimate the hours you realistically have next month.</li><li>List known costs and the budget you can safely commit.</li><li>Compare those limits with the projects you intend to continue.</li></ul></section>' +
-    '<section class="card"><div class="pipeline-title">4. What should receive more or less attention next month?</div><ul style="padding-left:20px"><li>Increase attention for work with high value and a clear next step.</li><li>Reduce or pause low-value work that consumes scarce time or money.</li><li>Keep room for family, health, faith, rest and unplanned obligations.</li></ul><div class="view-sub">These are review prompts, not a saved allocation plan. Record decisions in your project records after reviewing.</div></section></div>';
 }
 
 function renderNowView(){
@@ -3075,7 +3077,6 @@ function renderProcessInbox(){
 /* ---------- PROJECTS ---------- */
 /* Exactly the cards the Projects tab is showing. Rendering and reordering share it. */
 function filterProjectViewItems(list){
-  if(ui.projectKindFilter!=='all') list = list.filter(p=>(p.kind||'project')===ui.projectKindFilter);
   if(ui.projectFilter!=='all') list = list.filter(p=>p.category===ui.projectFilter);
   if(ui.projectSearch) list = list.filter(p=>matchesSearch(p.title, ui.projectSearch)
     || matchesSearch(p.category, ui.projectSearch)
@@ -3110,15 +3111,6 @@ function renderProjectsView(){
     <div class="view-head">
       <div><div class="view-title">Projects</div><div class="view-sub">Grouped by life domain — everything with more than one step lives here.</div></div>
       <button class="btn btn-primary" data-action="new-project">+ New project</button>
-      <button class="btn" data-action="new-project" data-kind="program" title="A programme holds projects that share an outcome">+ Programme</button>
-      <button class="btn" data-action="new-project" data-kind="portfolio" title="A portfolio holds programmes and projects">+ Portfolio</button>
-    </div>
-    <div class="chip-row" style="align-items:center">
-      <span class="view-sub" style="margin-right:4px">Level:</span>
-      <button class="chip ${ui.projectKindFilter==='all'?'on':''}" data-action="filter-project-kind" data-kind="all">All</button>
-      <button class="chip ${ui.projectKindFilter==='portfolio'?'on':''}" data-action="filter-project-kind" data-kind="portfolio">Portfolios</button>
-      <button class="chip ${ui.projectKindFilter==='program'?'on':''}" data-action="filter-project-kind" data-kind="program">Programs</button>
-      <button class="chip ${ui.projectKindFilter==='project'?'on':''}" data-action="filter-project-kind" data-kind="project">Projects</button>
     </div>
     <div class="chip-row">
       <button class="chip ${ui.projectFilter==='all'?'on':''}" data-action="filter-project" data-cat="all">All domains</button>
@@ -3876,24 +3868,23 @@ function renderRecurrenceRow(r, i, len){
 }
 
 function renderReportsView(){
-  const tab = ui.reportsTab;
+  const tab = ui.reportsTab==='portfolio'?'projects':ui.reportsTab;
   return `<div class="view">
     <div class="view-head">
       <div><div class="view-title">Reports</div><div class="view-sub">Progress by life area, project, and habit — plus a full completed-tasks timeline.</div></div>
-      <button class="btn" data-action="export-report">⇩ Export ${tab==='projects'?'portfolio':tab==='portfolio'?'the tree':tab==='wins'?'your wins':tab==='areas'?'life areas':tab==='habits'?'habits':tab==='compare'?'comparison':tab==='time'?'time report':'completed work'}</button>
+      <button class="btn" data-action="export-report">⇩ Export ${tab==='projects'?'projects':tab==='wins'?'your wins':tab==='areas'?'life areas':tab==='habits'?'habits':tab==='compare'?'comparison':tab==='time'?'time report':'completed work'}</button>
     </div>
     ${reportScopeControl()}
     <div class="chip-row">
       <button class="chip ${tab==='areas'?'on':''}" data-action="reports-tab" data-tab="areas">Life Areas</button>
       <button class="chip ${tab==='projects'?'on':''}" data-action="reports-tab" data-tab="projects">Projects</button>
-      <button class="chip ${tab==='portfolio'?'on':''}" data-action="reports-tab" data-tab="portfolio">Portfolio</button>
       <button class="chip ${tab==='wins'?'on':''}" data-action="reports-tab" data-tab="wins">Wins</button>
       <button class="chip ${tab==='habits'?'on':''}" data-action="reports-tab" data-tab="habits">Habits</button>
       <button class="chip ${tab==='compare'?'on':''}" data-action="reports-tab" data-tab="compare">Compare</button>
       <button class="chip ${tab==='timeline'?'on':''}" data-action="reports-tab" data-tab="timeline">Timeline</button>
       <button class="chip ${tab==='time'?'on':''}" data-action="reports-tab" data-tab="time">Time</button>
     </div>
-    ${tab==='projects'? renderReportsProjectsView() : tab==='portfolio'? renderReportsPortfolioView() : tab==='wins'? renderReportsWinsView() : tab==='habits'? renderReportsHabitsView() : tab==='compare'? renderReportsCompareView() : tab==='timeline'? renderReportsTimelineView() : tab==='time'? renderReportsTimeView() : renderReportsAreasView()}
+    ${tab==='projects'? renderReportsProjectsView() : tab==='wins'? renderReportsWinsView() : tab==='habits'? renderReportsHabitsView() : tab==='compare'? renderReportsCompareView() : tab==='timeline'? renderReportsTimelineView() : tab==='time'? renderReportsTimeView() : renderReportsAreasView()}
   </div>`;
 }
 
@@ -4111,44 +4102,6 @@ function compareRow(label, a, b, suffix){
    This answers the other question: what is this programme actually worth,
    how far through is it, and what is it costing.
    ========================================================= */
-function portfolioRoots(){
-  const all = reportProjectList();
-  const ids = new Set(all.map(p=>p.id));
-  return all.filter(p=>!p.parentId || !ids.has(p.parentId));
-}
-
-function renderTreeRow(p, depth, share){
-  const st = projectStats(p);
-  const kids = childProjects(p).filter(c=>reportProjectList().some(x=>x.id===c.id));
-  const total = kids.reduce((a,c)=>a+Math.max(0.0001,c.weight||1), 0);
-  const bar = st.pct==null ? '' : `<div class="tree-bar"><span style="width:${st.pct}%;background:${HEALTH_BAR_COLOR[st.health]||'#06B6D4'}"></span></div>`;
-  return `
-    <div class="tree-row" style="padding-left:${depth*18}px">
-      <div class="tree-main">
-        <span class="tree-mark">${PROJECT_KINDS[p.kind||'project'].mark}</span>
-        <span class="clickable-title tree-title" data-action="open-project-report" data-id="${p.id}">${esc(p.title)}</span>
-        ${st.openRisks?`<span class="health-chip health-behind" title="Open risks and issues">⚠ ${st.openRisks}</span>`:''}
-        <span class="health-chip ${HEALTH_META[st.health].cls}">${HEALTH_META[st.health].label}</span>
-      </div>
-      <div class="tree-meta">
-        ${share!=null?`<span title="Share of its parent">${share}% of parent</span>`:''}
-        <span>${st.pct==null?'no plan':st.pct+'% complete'}</span>
-        ${st.budget!=null?`<span title="Spent against budget">${money(st.spent||0)} / ${withCurrency(st.budget)}</span>`:''}
-        ${st.cpi!=null?`<span style="${st.cpi<0.95?'color:var(--c-danger);font-weight:700':''}" title="Cost index — value earned ÷ money spent">CPI ${st.cpi.toFixed(2)}</span>`:''}
-      </div>
-      ${bar}
-    </div>
-    ${kids.map(c=>renderTreeRow(c, depth+1, total? Math.round(Math.max(0.0001,c.weight||1)/total*100) : null)).join('')}`;
-}
-
-/* =========================================================
-   Reports > Wins — what you finished
-
-   Everything else in Reports is about what is not done yet: what is late, what
-   is at risk, what is left. Finished projects fell straight off the end of it —
-   closed, and then invisible. This is the other half of the record, and it is
-   deliberately written as a win rather than as a row in a log.
-   ========================================================= */
 function winsData(rangeKey){
   const r = BRAG_RANGES[rangeKey] || BRAG_RANGES.year;
   const from = r.from(), to = todayISO();
@@ -4272,48 +4225,6 @@ function renderReportsWinsView(){
       </div>
     </div>
     <div class="view-sub">The last twelve months. A quiet month is not a failed one — the table above is where the work in progress shows up.</div>
-  `;
-}
-
-function renderReportsPortfolioView(){
-  const all = reportProjectList();
-  const leaves = all.filter(p=>!isContainerKind(p) && p.status!=='done');
-  const roots = portfolioRoots();
-  const count = k => all.filter(p=>(p.kind||'project')===k).length;
-  const budget = leaves.reduce((a,p)=>a+(p.budget||0), 0);
-  const spent  = leaves.reduce((a,p)=>a+(p.actualCost||0), 0);
-  const earned = leaves.reduce((a,p)=>{ const st=projectStats(p); return a+(st.earned||0); }, 0);
-  const cpi = (spent>0 && budget>0) ? earned/spent : null;
-  const risks = all.reduce((a,p)=>a+liveRisks(p).length, 0);
-  const worstRisk = all.reduce((a,p)=>Math.max(a, topRisk(p)), 0);
-  const c = currency();
-
-  return `
-    <div class="rollup-grid" style="margin-bottom:14px">
-      <div class="rollup-tile"><div class="v">${count('portfolio')}</div><div class="k">Portfolios</div></div>
-      <div class="rollup-tile"><div class="v">${count('program')}</div><div class="k">Programmes</div></div>
-      <div class="rollup-tile"><div class="v">${count('project')}</div><div class="k">Projects</div></div>
-      <div class="rollup-tile"><div class="v" style="${worstRisk>=15?'color:var(--c-danger)':worstRisk>=10?'color:var(--c-warn)':''}">${risks}</div><div class="k">Open risks</div></div>
-    </div>
-    ${budget? `<div class="rollup-grid" style="margin-bottom:14px">
-      <div class="rollup-tile"><div class="v">${money(budget)}</div><div class="k">Budget${c?' ('+esc(c)+')':''}</div></div>
-      <div class="rollup-tile"><div class="v">${money(spent)}</div><div class="k">Spent</div></div>
-      <div class="rollup-tile"><div class="v">${money(Math.round(earned))}</div><div class="k">Value earned</div></div>
-      <div class="rollup-tile"><div class="v" style="${cpi!=null&&cpi<0.95?'color:var(--c-danger);font-weight:700':''}">${cpi==null?'—':cpi.toFixed(2)}</div><div class="k">Cost index</div></div>
-    </div>` : ''}
-
-    ${donutCard('donut-portfolio-budget', roots.map(p=>({ label:p.title, value: Math.round(projectStats(p).budget||0) })), {
-      title:'Where the money is committed',
-      sub:'Budget by top-level item, with everything under it included.',
-      empty:'No budgets set yet. Edit a project and give it a budget to see this.',
-      fmt: n=>withCurrency(n) })}
-
-    <div class="section-label">The tree</div>
-    <div class="card" style="margin-bottom:18px;padding:8px 14px 14px">
-      ${roots.length ? roots.map(p=>renderTreeRow(p, 0, null)).join('')
-        : '<div class="view-sub" style="padding:14px 0">Nothing here yet. Make a portfolio or a programme, then edit a project and set what it sits under.</div>'}
-    </div>
-    <div class="view-sub">A programme or portfolio has no plan of its own: its completion, effort and budget are whatever sits under it, each by its weight among its siblings. One red project makes the programme above it red — that is the point of looking here.</div>
   `;
 }
 
@@ -4920,39 +4831,17 @@ function modalEditHabit(h){
 
 function modalNewProject(kind){
   const areas = state.state.lifeAreas;
-  kind = PROJECT_KINDS[kind] ? kind : 'project';
-  const parents = projects().filter(isContainerKind)
-    .filter(x=>kind==='program' ? x.kind==='portfolio' : x.kind==='project');
-  const attachable = kind==='program'
-    ? projects().filter(x=>(x.kind||'project')==='project' && !isContainerKind(x))
-    : kind==='portfolio'
-      ? projects().filter(x=>x.kind==='program' || (x.kind||'project')==='project')
-      : [];
-  const selectionTitle = kind==='program' ? 'Add existing projects to this program'
-    : kind==='portfolio' ? 'Add existing programs and projects to this portfolio' : '';
-  const selectionHtml = attachable.length && selectionTitle ? `
-    <div class="field"><label>${selectionTitle}</label>
-      <div class="view-sub" style="margin-bottom:8px">Choose any existing items to include. They will be moved under the new container.</div>
-      <div style="max-height:180px;overflow:auto;border:1px solid var(--c-border);border-radius:8px;padding:8px">
-        ${attachable.map(x=>`<label style="display:flex;align-items:center;gap:8px;padding:6px 2px"><input type="checkbox" name="np-child" value="${esc(x.id)}"/> <span>${PROJECT_KINDS[x.kind||'project'].mark} ${esc(x.title)}</span></label>`).join('')}
-      </div>
-    </div>` : '';
+  kind = 'project';
   openModal(`
     <h3>New ${PROJECT_KINDS[kind].label.toLowerCase()}</h3>
     <div class="field"><label>Title</label><input id="np-title" placeholder="${PROJECT_KINDS[kind].label} name" /></div>
-    <div class="field"><label>Level</label>
-      <select id="np-kind" data-action-change="new-project-kind">${Object.keys(PROJECT_KINDS).map(k=>`<option value="${k}" ${k===kind?'selected':''}>${PROJECT_KINDS[k].mark} ${PROJECT_KINDS[k].label} — ${esc(PROJECT_KINDS[k].sub)}</option>`).join('')}</select>
-    </div>
-    ${kind!=='portfolio' && parents.length ? `<div class="field"><label>Sits under (optional)</label>
-      <select id="np-parent"><option value="">Nothing — stands on its own</option>${parents.map(x=>`<option value="${esc(x.id)}">${PROJECT_KINDS[x.kind].mark} ${esc(x.title)}</option>`).join('')}</select></div>`:''}
-    ${selectionHtml}
+
     <div class="field"><label>Life domain</label><select id="np-cat">${areas.map(a=>`<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('')}</select></div>
     <div class="field"><label>Priority</label><select id="np-pri"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></div>
     <div class="field"><label>Start date (optional)</label><input id="np-start" type="date"/><div class="view-sub" style="margin-top:4px">Leave blank to measure the schedule from today. Set it when work begins later.</div></div>
     <div class="field"><label>Due date (optional)</label><input id="np-due" type="date"/></div>
     <div class="field"><label>Assignee (optional)</label><input id="np-assignee" type="text" placeholder="Who's this for?"/></div>
-    ${kind==='project' ? `<div class="field"><label>Milestones (optional, one per line)</label><textarea id="np-milestones" rows="4" placeholder="First milestone…"></textarea></div>`
-      : `<div class="view-sub" style="margin-bottom:12px">A ${PROJECT_KINDS[kind].label.toLowerCase()} has no milestones of its own — it reports whatever you put under it.</div>`}
+    <div class="field"><label>Milestones (optional, one per line)</label><textarea id="np-milestones" rows="4" placeholder="First milestone…"></textarea></div>
     <div class="modal-actions">
       <button class="btn" data-action="close-modal">Cancel</button>
       <button class="btn btn-primary" data-action="confirm-new-project">Create</button>
@@ -5631,29 +5520,15 @@ function parentOptions(p){
 
 function modalEditItem(item){
   const areaNames = ['Inbox', ...state.state.lifeAreas.map(a=>a.name)];
-  // A task belongs to a project. A programme or portfolio holds projects, not tasks.
-  const projectOptions = projects().filter(p=>p.id!==item.id && (p.kind==null || p.kind==='project') && !isContainerKind(p));
+  const projectOptions = projects().filter(p=>p.id!==item.id);
   const isProj = item.type==='project';
-  const kind = item.kind || 'project';
-  const parents = isProj ? parentOptions(item) : [];
   const c = currency();
   const depth = isProj ? `
-    <div class="field"><label>Level</label>
-      <select id="ed-kind">${Object.keys(PROJECT_KINDS).map(k=>`<option value="${k}" ${k===kind?'selected':''}>${PROJECT_KINDS[k].mark} ${PROJECT_KINDS[k].label} — ${esc(PROJECT_KINDS[k].sub)}</option>`).join('')}</select>
-      <div class="view-sub" style="margin-top:4px">A programme or portfolio has no milestones of its own: it reports what the things under it add up to.</div>
-    </div>
-    ${kind!=='portfolio' ? `<div class="field"><label>Sits under</label>
-      <select id="ed-parent"><option value="">Nothing — stands on its own</option>${parents.map(x=>`<option value="${esc(x.id)}" ${x.id===item.parentId?'selected':''}>${PROJECT_KINDS[x.kind||'project'].mark} ${esc(x.title)}</option>`).join('')}</select>
-      ${parents.length?'':'<div class="view-sub" style="margin-top:4px">Nothing to sit under yet — make a programme or a portfolio first.</div>'}
-    </div>
-    <div class="field"><label>Weight in its parent</label><input id="ed-weight" type="number" min="0.1" step="0.1" value="${item.weight||1}"/>
-      <div class="view-sub" style="margin-top:4px">How much of the parent this one counts for, next to its siblings. Two at 1 and one at 3 means the third carries 60%.</div>
-    </div>` : ''}
-    ${kind==='project' ? `<div class="field"><label>How it is run</label>
+    <div class="field"><label>How it is run</label>
       <select id="ed-method">${Object.keys(METHODS).map(k=>`<option value="${k}" ${k===(item.method||'traditional')?'selected':''}>${METHODS[k].label} — ${esc(METHODS[k].sub)}</option>`).join('')}</select>
-      <div class="view-sub" style="margin-top:4px">Nothing is thrown away when you switch: the milestones stay, the backlog stays, only which one counts changes.</div>
-    </div>`:''}
-    <div class="field"><label>Reference</label><input id="ed-ref" type="text" placeholder="Order no., PO, contract, container…" value="${esc(item.ref||'')}"/></div>
+      <div class="view-sub" style="margin-top:4px">Choose the workflow that fits this project. You can switch without losing its milestones or backlog.</div>
+    </div>
+    <div class="field"><label>Reference</label><input id="ed-ref" type="text" placeholder="Reference or identifier…" value="${esc(item.ref||'')}"/></div>
     <div class="field"><label>Budget${c?' ('+esc(c)+')':''}</label><input id="ed-budget" type="number" min="0" step="1" placeholder="Optional" value="${item.budget!=null?item.budget:''}"/></div>
     <div class="field"><label>Spent so far${c?' ('+esc(c)+')':''}</label><input id="ed-spent" type="number" min="0" step="1" placeholder="Optional" value="${item.actualCost!=null?item.actualCost:''}"/></div>
     <div class="field"><label>Health</label>
@@ -6634,7 +6509,6 @@ function handleAction(action, el){
       render(); break;
     }
     case 'filter-project': ui.projectFilter = el.getAttribute('data-cat'); render(); break;
-    case 'filter-project-kind': ui.projectKindFilter = el.getAttribute('data-kind') || 'all'; render(); break;
     case 'filter-assignee': {
       const a = el.getAttribute('data-assignee');
       if(!a) ui.inboxAssignees = [];                 // "Anyone" clears the whole filter
@@ -6878,13 +6752,10 @@ function handleAction(action, el){
         if(qs('#ed-start')) item.startDate = edStart;
         item.dueDate = edDue;
         item.assignee = qs('#ed-assignee').value.trim() || null;
-        if(qs('#ed-kind')){
+        if(item.type==='project'){
           const num = sel => { const el = qs(sel); if(!el || el.value==='') return null; const n = Number(el.value); return isNaN(n)||n<0 ? null : n; };
-          item.kind = PROJECT_KINDS[qs('#ed-kind').value] ? qs('#ed-kind').value : 'project';
+          item.kind = 'project'; item.parentId = null; item.weight = 1;
           if(qs('#ed-method')) item.method = METHODS[qs('#ed-method').value] ? qs('#ed-method').value : 'traditional';
-          if(item.kind==='portfolio') item.parentId = null;
-          else if(qs('#ed-parent')) item.parentId = qs('#ed-parent').value || null;
-          const w = num('#ed-weight'); item.weight = w>0 ? w : 1;
           item.ref = qs('#ed-ref').value.trim();
           item.budget = num('#ed-budget');
           item.actualCost = num('#ed-spent');
@@ -7279,23 +7150,11 @@ function handleAction(action, el){
         const box = qs('#np-milestones');
         const milestones = (box ? box.value : '').split('\n').map(x=>x.trim()).filter(Boolean)
           .map(t=>({id:uid(), title:t, done:false, xpAwarded:false, effort:DEFAULT_EFFORT, doneAt:null, pct:null}));
-        const kindEl = qs('#np-kind');
-        const parentEl = qs('#np-parent');
         const created = newItem({
           title, type:'project', category:qs('#np-cat').value, priority:qs('#np-pri').value,
-          kind: (kindEl && PROJECT_KINDS[kindEl.value]) ? kindEl.value : 'project',
-          parentId: parentEl ? (parentEl.value || null) : null,
+          kind: 'project', parentId: null,
           weight: 1, startDate: npStart, dueDate: npDue,
           assignee: qs('#np-assignee').value.trim() || null, subtasks: milestones
-        });
-        const selectedChildren = Array.from(document.querySelectorAll('input[name="np-child"]:checked')).map(x=>x.value);
-        selectedChildren.forEach(childId=>{
-          const child=byId(childId);
-          if(!child || child.type!=='project' || child.id===created.id) return;
-          const valid = created.kind==='program'
-            ? (child.kind||'project')==='project' && !isContainerKind(child)
-            : created.kind==='portfolio' && (child.kind==='program' || (child.kind||'project')==='project');
-          if(valid) child.parentId=created.id;
         });
         closeModal(); persist();
       }
