@@ -2716,24 +2716,6 @@ function renderWeeklyReview(){
     '<div class="view-sub">This page assembles a review from live records; it does not automatically change priorities or commitments.</div></div>';
 }
 
-function renderPortfolioReview(){ return ''; }
-/* Legacy portfolio review removed from navigation and rendering. */
-function legacyPortfolioReviewRemoved(){
-  const active = items().filter(it=>it.status!=='done' && it.status!=='archived');
-  const projectsActive = projects().filter(p=>inactiveProjects.indexOf(p.id)===-1 && p.status!=='done' && p.status!=='archived');
-  const areas = state.state.lifeAreas || [];
-  const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-  const areaRows = ['Inbox',...areas.map(a=>a.name)].map(name=>({name,items:active.filter(it=>it.category===name),projects:projectsActive.filter(p=>p.category===name)}));
-  return '<div class="view"><div class="view-head"><div><div class="view-title">Portfolio Review</div><div class="view-sub">Check whether your commitments still deserve the time, money and attention they require.</div></div><button class="btn" data-action="nav" data-view="dashboard">← Dashboard</button></div>' +
-    '<div class="rollup-grid"><div class="rollup-tile"><div class="v">'+projectsActive.length+'</div><div class="k">Active portfolio items</div></div><div class="rollup-tile"><div class="v">'+active.length+'</div><div class="k">Open commitments</div></div><div class="rollup-tile"><div class="v">'+areas.filter(a=>areaRows.find(x=>x.name===a.name).items.length===0).length+'</div><div class="k">Life areas with no open items</div></div></div>' +
-    '<section class="card" style="margin:14px 0"><div class="pipeline-title">1. Which areas of life are being neglected?</div><div class="view-sub" style="margin:8px 0">Open-item counts show recorded commitments only. Zero items does not prove an area is neglected or well cared for.</div>' +
-    areaRows.map(x=>'<div class="pipeline-row"><div class="item-main"><b>'+esc(x.name)+'</b><div class="item-meta">'+x.projects.length+' active portfolio item'+(x.projects.length===1?'':'s')+'</div></div><span class="chip">'+x.items.length+' open</span></div>').join('')+'</section>' +
-    '<section class="card" style="margin-bottom:14px"><div class="pipeline-title">2. Which programmes and projects justify continued effort?</div><div class="view-sub" style="margin:8px 0">Use health, value, strategic fit, and cost to decide whether to continue, reshape, pause or stop. The app cannot infer business or personal value from task counts alone.</div>' +
-    (projectsActive.length?projectsActive.map(p=>{const st=projectStats(p);return '<div class="pipeline-row"><div class="item-main"><b>'+esc(p.title)+'</b><div class="item-meta">'+esc(p.category||'Unfiled')+' · '+esc(HEALTH_META[st.health]?.label||st.health)+'</div></div><button class="btn btn-sm" data-action="dashboard-open-item" data-id="'+esc(p.id)+'">Review</button></div>';}).join(''):'<div class="view-sub">No active projects.</div>')+'</section>' +
-    '<section class="card" style="margin-bottom:14px"><div class="pipeline-title">3. Are commitments exceeding available time or money?</div><div class="view-sub" style="margin:8px 0">Not enough data to assess capacity: available hours, estimated effort and committed budgets are not consistently recorded as comparable portfolio-wide values.</div><ul style="padding-left:20px"><li>Estimate the hours you realistically have next month.</li><li>List known costs and the budget you can safely commit.</li><li>Compare those limits with the projects you intend to continue.</li></ul></section>' +
-    '<section class="card"><div class="pipeline-title">4. What should receive more or less attention next month?</div><ul style="padding-left:20px"><li>Increase attention for work with high value and a clear next step.</li><li>Reduce or pause low-value work that consumes scarce time or money.</li><li>Keep room for family, health, faith, rest and unplanned obligations.</li></ul><div class="view-sub">These are review prompts, not a saved allocation plan. Record decisions in your project records after reviewing.</div></section></div>';
-}
-
 function renderNowView(){
   // Whatever was pinned, in the order it was put there. Nothing is added here
   // by the app, so a deleted item is the only reason a pin disappears.
@@ -4120,44 +4102,6 @@ function compareRow(label, a, b, suffix){
    This answers the other question: what is this programme actually worth,
    how far through is it, and what is it costing.
    ========================================================= */
-function portfolioRoots(){
-  const all = reportProjectList();
-  const ids = new Set(all.map(p=>p.id));
-  return all.filter(p=>!p.parentId || !ids.has(p.parentId));
-}
-
-function renderTreeRow(p, depth, share){
-  const st = projectStats(p);
-  const kids = childProjects(p).filter(c=>reportProjectList().some(x=>x.id===c.id));
-  const total = kids.reduce((a,c)=>a+Math.max(0.0001,c.weight||1), 0);
-  const bar = st.pct==null ? '' : `<div class="tree-bar"><span style="width:${st.pct}%;background:${HEALTH_BAR_COLOR[st.health]||'#06B6D4'}"></span></div>`;
-  return `
-    <div class="tree-row" style="padding-left:${depth*18}px">
-      <div class="tree-main">
-        <span class="tree-mark">${PROJECT_KINDS[p.kind||'project'].mark}</span>
-        <span class="clickable-title tree-title" data-action="open-project-report" data-id="${p.id}">${esc(p.title)}</span>
-        ${st.openRisks?`<span class="health-chip health-behind" title="Open risks and issues">⚠ ${st.openRisks}</span>`:''}
-        <span class="health-chip ${HEALTH_META[st.health].cls}">${HEALTH_META[st.health].label}</span>
-      </div>
-      <div class="tree-meta">
-        ${share!=null?`<span title="Share of its parent">${share}% of parent</span>`:''}
-        <span>${st.pct==null?'no plan':st.pct+'% complete'}</span>
-        ${st.budget!=null?`<span title="Spent against budget">${money(st.spent||0)} / ${withCurrency(st.budget)}</span>`:''}
-        ${st.cpi!=null?`<span style="${st.cpi<0.95?'color:var(--c-danger);font-weight:700':''}" title="Cost index — value earned ÷ money spent">CPI ${st.cpi.toFixed(2)}</span>`:''}
-      </div>
-      ${bar}
-    </div>
-    ${kids.map(c=>renderTreeRow(c, depth+1, total? Math.round(Math.max(0.0001,c.weight||1)/total*100) : null)).join('')}`;
-}
-
-/* =========================================================
-   Reports > Wins — what you finished
-
-   Everything else in Reports is about what is not done yet: what is late, what
-   is at risk, what is left. Finished projects fell straight off the end of it —
-   closed, and then invisible. This is the other half of the record, and it is
-   deliberately written as a win rather than as a row in a log.
-   ========================================================= */
 function winsData(rangeKey){
   const r = BRAG_RANGES[rangeKey] || BRAG_RANGES.year;
   const from = r.from(), to = todayISO();
@@ -4281,48 +4225,6 @@ function renderReportsWinsView(){
       </div>
     </div>
     <div class="view-sub">The last twelve months. A quiet month is not a failed one — the table above is where the work in progress shows up.</div>
-  `;
-}
-
-function renderReportsPortfolioView(){
-  const all = reportProjectList();
-  const leaves = all.filter(p=>!isContainerKind(p) && p.status!=='done');
-  const roots = portfolioRoots();
-  const count = k => all.filter(p=>(p.kind||'project')===k).length;
-  const budget = leaves.reduce((a,p)=>a+(p.budget||0), 0);
-  const spent  = leaves.reduce((a,p)=>a+(p.actualCost||0), 0);
-  const earned = leaves.reduce((a,p)=>{ const st=projectStats(p); return a+(st.earned||0); }, 0);
-  const cpi = (spent>0 && budget>0) ? earned/spent : null;
-  const risks = all.reduce((a,p)=>a+liveRisks(p).length, 0);
-  const worstRisk = all.reduce((a,p)=>Math.max(a, topRisk(p)), 0);
-  const c = currency();
-
-  return `
-    <div class="rollup-grid" style="margin-bottom:14px">
-      <div class="rollup-tile"><div class="v">${count('portfolio')}</div><div class="k">Portfolios</div></div>
-      <div class="rollup-tile"><div class="v">${count('program')}</div><div class="k">Programmes</div></div>
-      <div class="rollup-tile"><div class="v">${count('project')}</div><div class="k">Projects</div></div>
-      <div class="rollup-tile"><div class="v" style="${worstRisk>=15?'color:var(--c-danger)':worstRisk>=10?'color:var(--c-warn)':''}">${risks}</div><div class="k">Open risks</div></div>
-    </div>
-    ${budget? `<div class="rollup-grid" style="margin-bottom:14px">
-      <div class="rollup-tile"><div class="v">${money(budget)}</div><div class="k">Budget${c?' ('+esc(c)+')':''}</div></div>
-      <div class="rollup-tile"><div class="v">${money(spent)}</div><div class="k">Spent</div></div>
-      <div class="rollup-tile"><div class="v">${money(Math.round(earned))}</div><div class="k">Value earned</div></div>
-      <div class="rollup-tile"><div class="v" style="${cpi!=null&&cpi<0.95?'color:var(--c-danger);font-weight:700':''}">${cpi==null?'—':cpi.toFixed(2)}</div><div class="k">Cost index</div></div>
-    </div>` : ''}
-
-    ${donutCard('donut-portfolio-budget', roots.map(p=>({ label:p.title, value: Math.round(projectStats(p).budget||0) })), {
-      title:'Where the money is committed',
-      sub:'Budget by top-level item, with everything under it included.',
-      empty:'No budgets set yet. Edit a project and give it a budget to see this.',
-      fmt: n=>withCurrency(n) })}
-
-    <div class="section-label">The tree</div>
-    <div class="card" style="margin-bottom:18px;padding:8px 14px 14px">
-      ${roots.length ? roots.map(p=>renderTreeRow(p, 0, null)).join('')
-        : '<div class="view-sub" style="padding:14px 0">Nothing here yet. Make a portfolio or a programme, then edit a project and set what it sits under.</div>'}
-    </div>
-    <div class="view-sub">A programme or portfolio has no plan of its own: its completion, effort and budget are whatever sits under it, each by its weight among its siblings. One red project makes the programme above it red — that is the point of looking here.</div>
   `;
 }
 
